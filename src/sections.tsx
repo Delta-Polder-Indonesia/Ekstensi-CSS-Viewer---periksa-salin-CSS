@@ -1,0 +1,667 @@
+import { useEffect, useRef, useState } from "react";
+import type { CSSProperties, SyntheticEvent } from "react";
+import caliperUrl from "../public/images/caliper.jpg";
+import deskUrl from "../public/images/desk.jpg";
+import { SectionHead } from "./SourceBrowser";
+import { buildPayload } from "./useInspector";
+import { copyText } from "./toast";
+
+const hideBroken = (e: SyntheticEvent<HTMLImageElement>) => {
+  e.currentTarget.style.display = "none";
+};
+
+/* ------------------------------------------------------------------ rail */
+
+const NAV = [
+  { id: "muka", label: "Muka" },
+  { id: "alur", label: "Alur kerja" },
+  { id: "mode", label: "Mode salinan" },
+  { id: "berkas", label: "Berkas" },
+  { id: "pasang", label: "Pemasangan" },
+];
+
+export function Rail({ current }: { current: string }) {
+  return (
+    <nav
+      data-ui
+      aria-label="Indeks lembar"
+      className="fixed left-0 top-0 z-40 hidden h-screen w-14 flex-col items-center justify-between border-r border-ink/20 bg-paper-2/70 py-5 lg:flex"
+    >
+      <a href="#muka" aria-label="Ke bagian muka" className="block">
+        <svg width="26" height="26" viewBox="0 0 26 26" fill="none" aria-hidden>
+          <rect x="1" y="1" width="24" height="24" stroke="#14130f" strokeWidth="1.5" />
+          <path d="M1 8V1H8" stroke="#d8380f" strokeWidth="3" />
+          <path d="M25 18V25H18" stroke="#d8380f" strokeWidth="3" />
+          <rect x="9" y="9" width="8" height="8" stroke="#14130f" strokeWidth="1.5" />
+        </svg>
+      </a>
+
+      <ul className="flex flex-col items-center gap-5">
+        {NAV.map((item, i) => {
+          const id = String(i + 1).padStart(2, "0");
+          const on = current === id;
+          return (
+            <li key={item.id} className="flex flex-col items-center gap-2">
+              <span
+                className={["h-1.5 w-1.5", on ? "bg-signal" : "bg-rule"].join(" ")}
+              />
+              <a
+                href={`#${item.id}`}
+                className={[
+                  "font-mono text-[10px] uppercase tracking-[0.16em] transition-colors",
+                  on ? "font-semibold text-ink" : "text-muted hover:text-ink",
+                ].join(" ")}
+                style={{ writingMode: "vertical-rl" }}
+              >
+                {id} {item.label}
+              </a>
+            </li>
+          );
+        })}
+      </ul>
+
+      <span
+        className="font-mono text-[10px] tracking-[0.16em] text-muted"
+        style={{ writingMode: "vertical-rl" }}
+      >
+        REV B
+      </span>
+    </nav>
+  );
+}
+
+/* -------------------------------------------------------------- masthead */
+
+export function Masthead({
+  inspect,
+  modeLabel,
+  onToggle,
+}: {
+  inspect: boolean;
+  modeLabel: string;
+  onToggle: () => void;
+}) {
+  return (
+    <header id="muka" data-index="01" className="relative">
+      <div className="grid lg:grid-cols-12">
+        <div className="order-1 px-6 pb-10 pt-12 lg:col-span-7 lg:px-10 lg:pt-16">
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-2 font-mono text-[10px] uppercase tracking-[0.2em] text-ink-2">
+            <span className="flex items-center gap-2">
+              <span className="h-2 w-2 bg-signal" />
+              Manifest V3
+            </span>
+            <span className="text-rule">/</span>
+            <span>5 mode salinan</span>
+            <span className="text-rule">/</span>
+            <span>Vanilla JS</span>
+          </div>
+
+          <h1 className="mt-7 font-display text-[clamp(3.4rem,12vw,9rem)] font-black uppercase leading-[0.82] tracking-[-0.045em]">
+            <span className="block">
+              Sorot<span className="text-signal">.</span>
+            </span>
+            <span className="block">
+              Pilih<span className="text-signal">.</span>
+            </span>
+            <span className="block">
+              Tempel<span className="text-signal">.</span>
+            </span>
+          </h1>
+
+          <div className="mt-7 max-w-[58ch] border-l-2 border-signal pl-4">
+            <p className="text-[15px] leading-[1.65] text-ink-2 sm:text-base">
+              Ekstensi Chrome untuk inspeksi elemen halaman dengan alur
+              klik-untuk-menyalin. Arahkan kursor: kotak outline 1px solid
+              mengelilingi bounding box, tooltip menampilkan{" "}
+              <span className="font-mono text-[13px] text-ink">
+                &lt;div#id.className&gt;
+              </span>{" "}
+              beserta ukurannya. Sekali klik, data elemen menempel di clipboard
+              sesuai mode aktif — <strong className="font-semibold text-ink">Lengkap</strong>,{" "}
+              <strong className="font-semibold text-ink">CSS</strong>,{" "}
+              <strong className="font-semibold text-ink">Tailwind</strong>,{" "}
+              <strong className="font-semibold text-ink">HTML</strong>, atau{" "}
+              <strong className="font-semibold text-ink">Aset/Warna</strong>{" "}
+              (SVG, URL media, HEX/RGB).
+            </p>
+          </div>
+
+          <div className="mt-8 flex flex-wrap items-center gap-4">
+            <button
+              type="button"
+              data-ui
+              onClick={onToggle}
+              aria-pressed={inspect}
+              className={[
+                "flex items-center gap-3 border px-6 py-4 font-mono text-[11px] font-semibold uppercase tracking-[0.18em] transition-colors",
+                inspect
+                  ? "border-signal bg-signal text-paper"
+                  : "border-ink bg-ink text-paper hover:border-signal hover:bg-signal",
+              ].join(" ")}
+            >
+              <span
+                className={[
+                  "h-2.5 w-2.5 rounded-full",
+                  inspect ? "bg-paper" : "bg-signal",
+                ].join(" ")}
+              />
+              {inspect ? "Mode inspeksi aktif" : "Aktifkan mode inspeksi"}
+            </button>
+
+            <div className="font-mono text-[11px] leading-relaxed text-ink-2">
+              <span className="border border-ink/30 bg-paper-2 px-2 py-1 font-semibold">
+                Alt + Shift + I
+              </span>
+              <span className="ml-2">
+                {inspect ? "· Escape keluar · tombol 1-5 ganti mode" : "· pintasan keyboard"}
+              </span>
+            </div>
+          </div>
+
+          <p className="mt-4 max-w-[54ch] font-mono text-[11px] leading-relaxed text-muted">
+            {inspect
+              ? `Mode aktif: ${modeLabel}. Klik badge INSPECT: ON di pojok kanan atas untuk membuka panel mode, lalu klik elemen mana pun.`
+              : "Demo langsung: halaman ini menjalankan berkas content.js dan content.css yang sama dengan ekstensinya."}
+          </p>
+        </div>
+
+        <div className="relative order-2 min-h-[42vh] border-t border-ink/25 bg-paper-2 lg:col-span-5 lg:min-h-[560px] lg:border-l lg:border-t-0">
+          <div className="absolute inset-0 bg-[linear-gradient(135deg,#e6e0d3_0%,#d9d2c2_100%)]" />
+          <img
+            src={deskUrl}
+            onError={hideBroken}
+            alt="Meja gambar dengan lembar vallum, jangka sorong, dan pensil merah"
+            className="absolute inset-0 h-full w-full object-cover"
+            style={{ objectPosition: "58% 50%" }}
+          />
+          <div className="absolute inset-0 hidden bg-[linear-gradient(to_right,rgba(239,234,224,0.9)_0%,rgba(239,234,224,0.12)_40%,rgba(239,234,224,0)_72%)] lg:block" />
+          <div className="absolute inset-0 bg-[linear-gradient(to_bottom,rgba(239,234,224,0.35)_0%,rgba(239,234,224,0)_35%)] lg:hidden" />
+          <div className="absolute inset-0 border border-paper/30" />
+
+          <div className="absolute bottom-6 left-6 right-6 flex items-end justify-between gap-4">
+            <span className="bg-ink/85 px-2.5 py-1.5 font-mono text-[10px] uppercase tracking-[0.16em] text-paper">
+              Lembar 01 / meja gambar
+            </span>
+            <span className="hidden font-mono text-[10px] tracking-[0.1em] text-ink/70 sm:block">
+              1536 x 1024 px
+            </span>
+          </div>
+        </div>
+      </div>
+
+      <div className="flex flex-wrap border-y border-ink/25 bg-paper-2/60 font-mono text-[10px] uppercase tracking-[0.16em] text-ink-2">
+        {[
+          "Lembar 01-05",
+          "5 mode salinan",
+          "4 berkas",
+          "Alt+Shift+I",
+          "Z-index 2147483647",
+          "Rev B",
+        ].map((item, i) => (
+          <span
+            key={item}
+            className={[
+              "flex items-center gap-3 px-5 py-3",
+              i > 0 ? "border-l border-ink/15" : "",
+            ].join(" ")}
+          >
+            <span className="h-1 w-1 bg-signal" />
+            {item}
+          </span>
+        ))}
+      </div>
+    </header>
+  );
+}
+
+/* -------------------------------------------------------------- workflow */
+
+const STEPS = [
+  {
+    n: "01",
+    title: "Aktifkan mode inspeksi",
+    body: "Klik ikon ekstensi di toolbar atau tekan Alt+Shift+I. Badge datar INSPECT: ON muncul di pojok kanan atas lengkap dengan mode yang sedang aktif. Tekan Escape kapan saja untuk keluar.",
+    code: "Alt + Shift + I",
+  },
+  {
+    n: "02",
+    title: "Sorot elemen saat hover",
+    body: "Kotak outline tipis solid mengelilingi bounding box elemen persis, tanpa glow dan tanpa bayangan. Tooltip ringkas di dekat kursor menampilkan tag, id, kelas, serta lebar x tinggi piksel. Overlay memakai pointer-events: none agar elemen di bawahnya tetap terdeteksi.",
+    code: "pointer-events: none",
+  },
+  {
+    n: "03",
+    title: "Pilih mode salinan",
+    body: "Klik badge untuk membuka panel mode, atau tekan tombol 1 sampai 5. Mode bisa diganti kapan saja bahkan ketika panel tertutup: Lengkap, CSS, Tailwind, HTML, dan Aset/Warna. Badge toolbar ikut menampilkan kode mode aktif.",
+    code: "1 2 3 4 5",
+  },
+  {
+    n: "04",
+    title: "Klik untuk menyalin",
+    body: "Aksi bawaan halaman dibatalkan dengan preventDefault dan stopPropagation - tautan tidak terbuka, formulir tidak ter-submit. Data sesuai mode langsung tersalin, lalu toast Tersalin ke clipboard tampil selama 1,5 detik.",
+    code: "z-index: 2147483647",
+  },
+];
+
+export function Workflow() {
+  return (
+    <section id="alur" data-index="02">
+      <SectionHead index="02" title="Alur kerja" note="Empat langkah, nol klik ekstra" />
+      <div className="border-t border-ink/15">
+        {STEPS.map((step) => (
+          <article
+            key={step.n}
+            className="grid gap-4 border-b border-ink/15 px-6 py-8 md:grid-cols-[92px_1fr] lg:px-10"
+          >
+            <div className="flex items-start">
+              <span className="stroke-num-signal font-display text-[52px] font-black leading-[0.8] md:text-[64px]">
+                {step.n}
+              </span>
+            </div>
+            <div className="grid gap-5 md:grid-cols-[1fr_220px] md:gap-10">
+              <div>
+                <h3 className="font-display text-lg font-extrabold uppercase tracking-[-0.01em] sm:text-xl">
+                  {step.title}
+                </h3>
+                <p className="mt-2.5 max-w-[62ch] text-[15px] leading-[1.65] text-ink-2">
+                  {step.body}
+                </p>
+              </div>
+              <div className="self-start">
+                <div className="border border-ink/25 bg-paper-2 px-3 py-2.5 font-mono text-[11px] font-medium text-ink">
+                  {step.code}
+                </div>
+                <div className="ticks-x mt-2 h-[7px] w-full" />
+              </div>
+            </div>
+          </article>
+        ))}
+      </div>
+    </section>
+  );
+}
+
+/* ----------------------------------------------------------- mode salinan */
+
+const MODE_ORDER = ["lengkap", "css", "tailwind", "html", "aset"];
+
+const TARGETS = [
+  { id: "kartu", label: "div.kartu", hint: "warna, radius, layout" },
+  { id: "gambar", label: "img", hint: "src, currentSrc" },
+  { id: "ikon", label: "svg", hint: "kode SVG, fill" },
+];
+
+export function MaterialBand() {
+  return (
+    <div className="relative h-[190px] overflow-hidden border-b border-ink/25 bg-[linear-gradient(135deg,#ded7c7_0%,#cfc7b5_100%)] md:h-[250px]">
+      <img
+        src={caliperUrl}
+        onError={hideBroken}
+        alt="Jangka sorong mengukur tepukan kertas vallum"
+        className="absolute inset-0 h-full w-full object-cover"
+        style={{ objectPosition: "50% 45%" }}
+      />
+      <div className="absolute inset-0 bg-[linear-gradient(to_right,rgba(20,19,15,0.72)_0%,rgba(20,19,15,0.28)_46%,rgba(20,19,15,0)_82%)]" />
+      <div className="absolute inset-y-0 left-6 flex max-w-[46ch] flex-col justify-center gap-2 md:left-10">
+        <span className="font-mono text-[10px] uppercase tracking-[0.2em] text-marker">
+          Pengukuran bounding box
+        </span>
+        <p className="font-display text-[clamp(1.05rem,2.4vw,1.7rem)] font-extrabold uppercase leading-[1.06] tracking-[-0.02em] text-paper">
+          Setiap klik mengunci kotak yang terukur, bukan tebakan koordinat.
+        </p>
+      </div>
+      <div className="absolute bottom-4 right-5 hidden font-mono text-[10px] tracking-[0.14em] text-paper/70 sm:block">
+        1 px outline / tanpa glow
+      </div>
+    </div>
+  );
+}
+
+export function Modes({
+  mode,
+  setMode,
+}: {
+  mode: string;
+  setMode: (id: string) => void;
+}) {
+  const [target, setTarget] = useState("kartu");
+  const [output, setOutput] = useState("");
+  const cardRef = useRef<HTMLDivElement>(null);
+  const imgRef = useRef<HTMLImageElement>(null);
+  const svgRef = useRef<SVGSVGElement>(null);
+
+  useEffect(() => {
+    const el =
+      target === "gambar"
+        ? imgRef.current
+        : target === "ikon"
+          ? svgRef.current
+          : cardRef.current;
+    if (!el) return;
+    const id = window.setTimeout(() => {
+      setOutput(buildPayload(el, mode) || "(logika inspeksi belum siap)");
+    }, 0);
+    return () => window.clearTimeout(id);
+  }, [mode, target]);
+
+  const copyOut = async () => {
+    await copyText(output);
+  };
+
+  const labels: Record<string, string> = {
+    lengkap: "Lengkap",
+    css: "CSS",
+    tailwind: "Tailwind",
+    html: "HTML",
+    aset: "Aset/Warna",
+  };
+
+  const targetStyle = (id: string): CSSProperties =>
+    id === target
+      ? { outline: "2px solid #d8380f", outlineOffset: "3px" }
+      : {};
+
+  return (
+    <section id="mode" data-index="03">
+      <SectionHead
+        index="03"
+        title="Lima mode salinan"
+        note="Dihasilkan langsung oleh content.js di halaman ini"
+      />
+
+      <div className="grid border-t border-ink/15 lg:grid-cols-12">
+        {/* spesimen */}
+        <div className="border-b border-ink/15 px-6 py-8 lg:col-span-5 lg:border-b-0 lg:border-r lg:px-10">
+          <p className="font-mono text-[10px] uppercase tracking-[0.18em] text-muted">
+            Spesimen - pilih elemen yang akan diperiksa
+          </p>
+
+          <div
+            ref={cardRef}
+            id="spesimen-kartu"
+            data-testid="kartu-spesimen"
+            className="mt-4 flex gap-4 border border-ink/25 bg-[#14130f] p-5 text-paper"
+            style={targetStyle("kartu")}
+          >
+            <img
+              ref={imgRef}
+              id="spesimen-gambar"
+              src={deskUrl}
+              onError={hideBroken}
+              alt="Cuplikan meja gambar"
+              className="h-24 w-24 shrink-0 border border-paper/25 object-cover"
+              style={targetStyle("gambar")}
+            />
+            <div className="min-w-0">
+              <div className="flex items-center gap-2">
+                <svg
+                  ref={svgRef}
+                  id="spesimen-ikon"
+                  width="20"
+                  height="20"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="#f0c020"
+                  strokeWidth="2"
+                  aria-hidden
+                  style={targetStyle("ikon")}
+                >
+                  <rect x="3" y="3" width="18" height="18" />
+                  <path d="M3 9h18M9 3v18" />
+                </svg>
+                <span className="font-mono text-[10px] uppercase tracking-[0.16em] text-[#a8a296]">
+                  spesimen
+                </span>
+              </div>
+              <p className="mt-2 font-display text-[17px] font-extrabold leading-tight">
+                Kartu Ringkasan
+              </p>
+              <p className="mt-1 text-[13px] leading-snug text-[#c9c1b0]">
+                Elemen nyata dengan id, class, atribut data, warna, radius, dan
+                ikon SVG di dalamnya.
+              </p>
+              <span className="mt-3 inline-block border border-[#d8380f] bg-[#d8380f] px-2 py-1 font-mono text-[10px] uppercase tracking-[0.14em] text-[#fffdf7]">
+                data-testid
+              </span>
+            </div>
+          </div>
+
+          <div className="mt-5 flex flex-wrap gap-2">
+            {TARGETS.map((t) => (
+              <button
+                key={t.id}
+                type="button"
+                data-ui
+                onClick={() => setTarget(t.id)}
+                aria-pressed={target === t.id}
+                className={[
+                  "border px-3 py-2 text-left font-mono text-[11px] transition-colors",
+                  target === t.id
+                    ? "border-signal bg-signal text-paper"
+                    : "border-ink/30 bg-paper-2 text-ink hover:border-ink",
+                ].join(" ")}
+              >
+                <span className="font-semibold">{t.label}</span>
+                <span className="block text-[9.5px] opacity-80">{t.hint}</span>
+              </button>
+            ))}
+          </div>
+
+          <p className="mt-5 max-w-[46ch] font-mono text-[11px] leading-relaxed text-muted">
+            Aktifkan mode inspeksi, lalu klik spesimen di atas: hasilnya sama
+            dengan yang ditampilkan di sebelah kanan.
+          </p>
+        </div>
+
+        {/* output */}
+        <div className="lg:col-span-7">
+          <div className="flex flex-wrap items-center gap-x-1 gap-y-2 border-b border-ink/15 bg-paper-2/60 px-6 py-3 lg:px-8">
+            {MODE_ORDER.map((id, i) => (
+              <button
+                key={id}
+                type="button"
+                data-ui
+                onClick={() => setMode(id)}
+                aria-pressed={mode === id}
+                className={[
+                  "flex items-center gap-2 border px-3 py-1.5 font-mono text-[11px] transition-colors",
+                  mode === id
+                    ? "border-ink bg-ink text-paper"
+                    : "border-transparent text-ink-2 hover:border-ink/30 hover:bg-paper",
+                ].join(" ")}
+              >
+                <span className={mode === id ? "text-marker" : "text-signal"}>
+                  {i + 1}
+                </span>
+                {labels[id]}
+              </button>
+            ))}
+            <button
+              type="button"
+              data-ui
+              onClick={copyOut}
+              className="ml-auto border border-ink px-3 py-1.5 font-mono text-[10px] uppercase tracking-[0.16em] transition-colors hover:bg-ink hover:text-paper"
+            >
+              Salin contoh
+            </button>
+          </div>
+
+          <pre className="code-scroll max-h-[520px] min-h-[320px] overflow-auto whitespace-pre px-6 py-5 font-mono text-[11.5px] leading-[1.7] text-ink lg:px-8">
+            {output || "Memuat contoh..."}
+          </pre>
+        </div>
+      </div>
+    </section>
+  );
+}
+
+/* ---------------------------------------------------------------- install */
+
+const INSTALL = [
+  {
+    n: "01",
+    t: "Simpan keempat berkas dalam satu folder",
+    d: "manifest.json, background.js, content.js, dan content.css harus berada di tingkat folder yang sama - tanpa subfolder.",
+  },
+  {
+    n: "02",
+    t: "Buka chrome://extensions",
+    d: "Ketik alamat tersebut di bilah alamat Chrome, bukan lewat menu ekstensi.",
+  },
+  {
+    n: "03",
+    t: "Aktifkan Developer mode",
+    d: "Sakelar di pojok kanan atas halaman ekstensi akan memunculkan tombol Load unpacked.",
+  },
+  {
+    n: "04",
+    t: "Klik Load unpacked",
+    d: "Pilih folder tempat keempat berkas tersimpan, lalu tekan Select Folder.",
+  },
+  {
+    n: "05",
+    t: "Jalankan mode inspeksi",
+    d: "Klik ikon ekstensi atau tekan Alt+Shift+I, pilih mode lewat panel badge atau tombol 1-5, lalu arahkan kursor ke halaman mana pun.",
+  },
+];
+
+export function Install() {
+  return (
+    <section id="pasang" data-index="05">
+      <SectionHead
+        index="05"
+        title="Pemasangan"
+        note="chrome://extensions → Developer mode → Load unpacked"
+      />
+
+      <div className="grid border-t border-ink/15 lg:grid-cols-12">
+        <ol className="border-b border-ink/15 lg:col-span-7 lg:border-b-0 lg:border-r">
+          {INSTALL.map((item) => (
+            <li
+              key={item.n}
+              className="flex gap-5 border-b border-ink/15 px-6 py-6 last:border-b-0 lg:px-10"
+            >
+              <span className="mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center border border-ink font-mono text-[11px] font-semibold">
+                {item.n}
+              </span>
+              <div>
+                <h3 className="font-display text-[15px] font-extrabold uppercase tracking-[-0.01em]">
+                  {item.t}
+                </h3>
+                <p className="mt-1.5 max-w-[58ch] text-[14.5px] leading-[1.6] text-ink-2">
+                  {item.d}
+                </p>
+              </div>
+            </li>
+          ))}
+        </ol>
+
+        <div className="lg:col-span-5">
+          <div className="border-b border-ink/15 bg-ink px-6 py-3 font-mono text-[10px] uppercase tracking-[0.18em] text-marker lg:px-8">
+            Catatan teknis
+          </div>
+
+          <div className="border-b border-ink/15 px-6 py-5 lg:px-8">
+            <p className="font-mono text-[10px] uppercase tracking-[0.16em] text-muted">
+              Pintasan
+            </p>
+            <p className="mt-2 font-mono text-[13px] font-semibold">
+              Alt + Shift + I
+            </p>
+            <p className="mt-1.5 text-[14px] leading-[1.6] text-ink-2">
+              Dideklarasikan pada blok commands di manifest.json. Untuk
+              mengubahnya buka chrome://extensions/shortcuts. Selama inspeksi
+              berjalan, tombol 1-5 berpindah mode dan Escape keluar.
+            </p>
+          </div>
+
+          <div className="border-b border-ink/15 px-6 py-5 lg:px-8">
+            <p className="font-mono text-[10px] uppercase tracking-[0.16em] text-muted">
+              Pemilih mode
+            </p>
+            <p className="mt-2 text-[14px] leading-[1.6] text-ink-2">
+              Panel mode dibuka dengan mengklik badge INSPECT: ON di dalam
+              halaman, sehingga mode tetap bisa diganti kapan saja tanpa
+              menutup popup. Klik ikon toolbar tetap berfungsi sebagai sakelar
+              on/off langsung.
+            </p>
+          </div>
+
+          <div className="border-b border-ink/15 px-6 py-5 lg:px-8">
+            <p className="font-mono text-[10px] uppercase tracking-[0.16em] text-muted">
+              Izin
+            </p>
+            <ul className="mt-2 space-y-1.5 font-mono text-[12px] text-ink-2">
+              <li>clipboardWrite - menyalin hasil inspeksi</li>
+              <li>activeTab - membaca tab yang sedang aktif</li>
+              <li>scripting - menyuntikkan ulang content script bila perlu</li>
+            </ul>
+          </div>
+
+          <div className="px-6 py-5 lg:px-8">
+            <p className="font-mono text-[10px] uppercase tracking-[0.16em] text-muted">
+              Batasan
+            </p>
+            <ul className="mt-2 space-y-1.5 text-[14px] leading-[1.55] text-ink-2">
+              <li>
+                Halaman bawaan browser (chrome://, Chrome Web Store) tidak bisa
+                diinspeksi; badge menampilkan N/A.
+              </li>
+              <li>
+                Setiap kali berkas diubah, tekan tombol reload di halaman
+                ekstensi.
+              </li>
+              <li>
+                Ikon toolbar opsional: tambahkan PNG bernama icon128.png lalu
+                isi blok icons pada manifest.json.
+              </li>
+            </ul>
+          </div>
+        </div>
+      </div>
+    </section>
+  );
+}
+
+/* ------------------------------------------------------------- titleblock */
+
+const BLOCK = [
+  ["Proyek", "Inspect Copy"],
+  ["Manifest", "Version 3"],
+  ["Versi", "2.0.0"],
+  ["Berkas", "4"],
+  ["Mode", "5"],
+  ["Lembar", "01 - 05"],
+];
+
+export function TitleBlock() {
+  return (
+    <footer className="border-t border-ink/25">
+      <div className="ticks-x h-[7px] w-full" />
+      <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6">
+        {BLOCK.map(([label, value], i) => (
+          <div
+            key={label}
+            className={[
+              "border-ink/15 px-5 py-4",
+              i % 2 === 1 ? "border-l" : "",
+              "md:border-l lg:border-l",
+              i === 0 ? "md:border-l-0 lg:border-l-0" : "",
+              i === 3 ? "md:border-l-0 lg:border-l" : "",
+              i >= 2 ? "border-t md:border-t-0" : "",
+            ].join(" ")}
+          >
+            <p className="font-mono text-[9.5px] uppercase tracking-[0.18em] text-muted">
+              {label}
+            </p>
+            <p className="mt-1 font-mono text-[13px] font-semibold">{value}</p>
+          </div>
+        ))}
+      </div>
+      <div className="flex flex-wrap items-center justify-between gap-3 border-t border-ink/15 px-6 py-4 font-mono text-[10.5px] tracking-[0.08em] text-muted lg:px-10">
+        <span>Inspect Copy - inspektor elemen klik-untuk-menyalin</span>
+        <span>Vanilla JavaScript, tanpa dependensi eksternal, tanpa emoji</span>
+      </div>
+    </footer>
+  );
+}

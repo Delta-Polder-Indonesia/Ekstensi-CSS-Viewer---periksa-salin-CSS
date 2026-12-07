@@ -1,0 +1,30 @@
+{
+  "manifest_version": 3,
+  "name": "Inspect Copy - Inspektor Elemen",
+  "version": "2.0.0",
+  "description": "Mode inspeksi klik-untuk-menyalin: sorot elemen, pilih mode salinan (Lengkap, CSS, Tailwind, HTML, Aset/Warna), lalu salin identitas, blok CSS, utility Tailwind, SVG, URL media, kode warna HEX/RGB, dan potongan HTML.",
+  "permissions": ["clipboardWrite", "activeTab", "scripting"],
+  "background": {
+    "service_worker": "background.js"
+  },
+  "action": {
+    "default_title": "Toggle mode inspeksi (Alt+Shift+I)"
+  },
+  "commands": {
+    "toggle-inspect": {
+      "suggested_key": {
+        "default": "Alt+Shift+I"
+      },
+      "description": "Aktifkan / nonaktifkan mode inspeksi elemen"
+    }
+  },
+  "content_scripts": [
+    {
+      "matches": ["<all_urls>"],
+      "js": ["content.js"],
+      "css": ["content.css"],
+      "run_at": "document_idle",
+      "all_frames": false
+    }
+  ]
+}
