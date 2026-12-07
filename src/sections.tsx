@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import type { CSSProperties, SyntheticEvent } from "react";
-import caliperUrl from "../public/images/caliper.jpg";
-import deskUrl from "../public/images/desk.jpg";
+const caliperUrl = `${import.meta.env.BASE_URL}images/caliper.jpg`;
+const deskUrl = `${import.meta.env.BASE_URL}images/desk.jpg`;
 import { SectionHead } from "./SourceBrowser";
 import { buildPayload } from "./useInspector";
 import { copyText } from "./toast";
