@@ -18,6 +18,7 @@
   window.__inspectCopyInstalled = true;
 
   var MAX_HTML = 500;
+  var MAX_SVG = 2000;
   var TOAST_MS = 1500;
   var UI_SELECTOR = '[data-ic-ui],[data-ui]';
 
@@ -416,10 +417,44 @@
     return '  ' + pad(label) + ' : ' + primary + '  |  ' + secondary + '  |  ' + hex;
   }
 
+  /**
+   * Baris border-color. Bila keempat sisi berwarna sama, satu baris seperti
+   * sebelumnya. Bila berbeda, dirinci per sisi yang lebarnya > 0px supaya
+   * tidak ada warna sisi yang hilang dari laporan.
+   */
+  function borderColorLines(s) {
+    var sides = [
+      ['top', s.borderTopColor, s.borderTopWidth],
+      ['right', s.borderRightColor, s.borderRightWidth],
+      ['bottom', s.borderBottomColor, s.borderBottomWidth],
+      ['left', s.borderLeftColor, s.borderLeftWidth]
+    ];
+    var i;
+    var uniform = true;
+    for (i = 1; i < sides.length; i++) {
+      if (sides[i][1] !== sides[0][1]) {
+        uniform = false;
+        break;
+      }
+    }
+    if (uniform) return [colorLine('border-color', sides[0][1])];
+
+    var perSide = [];
+    for (i = 0; i < sides.length; i++) {
+      var width = parseFloat(sides[i][2]) || 0;
+      if (width <= 0) continue;
+      perSide.push(colorLine('border-' + sides[i][0] + '-color', sides[i][1]));
+    }
+    // Tidak ada sisi berlebar > 0 tetapi warnanya berbeda: tetap laporkan
+    // satu baris agar informasi tidak hilang.
+    if (!perSide.length) return [colorLine('border-color', sides[0][1])];
+    return perSide;
+  }
+
   function colorsBlock(el) {
     var s = window.getComputedStyle(el);
     var lines = [colorLine('color', s.color), colorLine('background-color', s.backgroundColor)];
-    lines.push(colorLine('border-color', s.borderTopColor));
+    lines = lines.concat(borderColorLines(s));
 
     var tag = el.tagName.toLowerCase();
     if (tag === 'svg' || (el.closest && el.closest('svg'))) {
@@ -466,7 +501,14 @@
       var code = serializeSvg(svg);
       if (code) {
         lines.push('SVG');
-        lines.push('  ' + code);
+        // Sprite/ikon inline bisa ratusan kilobyte; batasi agar clipboard
+        // tidak penuh dan tetap terbaca.
+        if (code.length > MAX_SVG) {
+          lines.push('  ' + code.slice(0, MAX_SVG) + ' ...');
+          lines.push('  (dipotong, ' + MAX_SVG + '/' + code.length + ' karakter)');
+        } else {
+          lines.push('  ' + code);
+        }
       }
     }
 
@@ -701,12 +743,10 @@
     var n = pxOf(value);
     if (n === null) return null;
     if (value.indexOf('%') > 0) {
-      var pct = Math.round(parseFloat(value) * 1000000) / 1000000;
       for (var key in fractions) {
         if (!Object.prototype.hasOwnProperty.call(fractions, key)) continue;
         if (Math.abs(parseFloat(key) - parseFloat(value)) < 0.01) return fractions[key];
       }
-      void pct;
       return prefix + '-[' + value + ']';
     }
     return spacingClass(prefix, value);
@@ -993,7 +1033,8 @@
   }
 
   function tailwindBlock(el) {
-    var s = window.getComputedStyle(el);
+    // tailwindClasses() sudah memanggil getComputedStyle sendiri; panggilan
+    // ganda di sini hanya memicu style recalculation tanpa dipakai.
     var utilities = tailwindClasses(el);
     var own = (el.getAttribute('class') || '').replace(/\s+/g, ' ').trim();
     var lines = [];
@@ -1003,7 +1044,6 @@
       '  ' + pad('gabungan', 14) + ' : class="' +
       (own ? own + ' ' : '') + utilities.join(' ') + '"'
     );
-    void s;
     return lines.join('\n');
   }
 
@@ -1017,9 +1057,11 @@
     lines.push('  ' + pad('XPath') + ' : ' + shortXPath(el));
     lines.push('  ' + pad('Atribut') + ' :');
     lines.push(attributeBlock(el));
+    // x dan y sama-sama memakai koordinat dokumen (bukan campuran
+    // viewport/dokumen) agar posisi bisa dipakai langsung tanpa koreksi.
     lines.push(
       '  ' + pad('Ukuran') + ' : ' + Math.round(rect.width) + ' x ' +
-      Math.round(rect.height) + ' px   (x=' + Math.round(rect.left) +
+      Math.round(rect.height) + ' px   (x=' + Math.round(rect.left + window.scrollX) +
       ', y=' + Math.round(rect.top + window.scrollY) + ')'
     );
     return lines.join('\n');
@@ -1383,6 +1425,8 @@
       shortXPath: shortXPath,
       colorClass: colorClass,
       colorToHex: colorToHex,
+      borderColorLines: borderColorLines,
+      identityBlock: identityBlock,
       tailwindClasses: tailwindClasses,
       paint: paint,
       fallbackCopy: fallbackCopy

@@ -5,6 +5,7 @@ const manifest = JSON.parse(readExt("manifest.json")) as {
   manifest_version: number;
   description: string;
   permissions: string[];
+  minimum_chrome_version?: string;
   content_scripts: { matches: string[] }[];
 };
 
@@ -24,9 +25,16 @@ describe("T2 — manifest.json valid untuk Chrome Web Store", () => {
     expect(manifest.description).not.toContain("\n");
   });
 
-  it("manifest tetap MV3 dengan izin yang diharapkan", () => {
+  it("manifest tetap MV3 dengan izin minimal", () => {
     expect(manifest.manifest_version).toBe(3);
-    expect(manifest.permissions).toEqual(["clipboardWrite", "activeTab", "scripting"]);
+    // clipboardWrite dihapus: penyalinan memakai navigator.clipboard /
+    // execCommand di konteks halaman (content.js), bukan API clipboard ekstensi.
+    expect(manifest.permissions).toEqual(["activeTab", "scripting"]);
+    expect(manifest.permissions).not.toContain("clipboardWrite");
     expect(manifest.content_scripts[0].matches).toEqual(["<all_urls>"]);
+  });
+
+  it("mendeklarasikan minimum_chrome_version 110 (setBadgeTextColor)", () => {
+    expect(manifest.minimum_chrome_version).toBe("110");
   });
 });

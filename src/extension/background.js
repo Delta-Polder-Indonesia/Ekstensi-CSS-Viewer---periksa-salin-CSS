@@ -1,10 +1,15 @@
 /* Inspect Copy - service worker (Manifest V3)
- * Menyimpan status mode inspeksi per tab, menangani pintasan keyboard
- * Alt+Shift+I, klik ikon toolbar, dan menyelaraskan badge aksi
- * agar mencerminkan mode salinan yang sedang aktif.
+ * Menangani pintasan keyboard Alt+Shift+I, klik ikon toolbar, dan
+ * menyelaraskan badge aksi agar mencerminkan mode salinan yang aktif.
+ *
+ * Status inspeksi TIDAK disimpan di sini: content.js adalah sumber
+ * kebenaran (ditanya lewat IC_QUERY setiap toggle), karena service worker
+ * MV3 bisa dihentikan saat idle sehingga cache apa pun akan basi.
  */
 
-const state = new Map(); // tabId -> boolean
+// Tab yang sedang diproses toggle(). Mencegah dua klik beruntun memicu
+// dua IC_QUERY yang sama lalu saling menimpa (race condition).
+const inFlight = new Set();
 
 // Teks badge toolbar per mode salinan.
 const MODE_BADGE = {
@@ -69,7 +74,19 @@ async function toggle(tabId, url) {
     return;
   }
 
-  // 1. Tanya status aktual lebih dulu (bukan menebak dari Map yang bisa basi).
+  // Klik lain untuk tab yang sama diabaikan selama proses ini berjalan.
+  if (inFlight.has(tabId)) return;
+  inFlight.add(tabId);
+
+  try {
+    await runToggle(tabId);
+  } finally {
+    inFlight.delete(tabId);
+  }
+}
+
+async function runToggle(tabId) {
+  // 1. Tanya status aktual lebih dulu (bukan menebak dari cache yang bisa basi).
   let current = await queryState(tabId);
 
   if (!current) {
@@ -83,7 +100,6 @@ async function toggle(tabId, url) {
       current = null;
     }
     if (!current) {
-      state.delete(tabId);
       await setBadge(tabId, '', '#00000000');
       return;
     }
@@ -94,13 +110,11 @@ async function toggle(tabId, url) {
   const reply = await ask(tabId, { type: 'IC_TOGGLE', active: next });
 
   if (!reply) {
-    // Pengiriman gagal: jangan menyimpan state optimistis.
-    state.delete(tabId);
+    // Pengiriman gagal: badge dikosongkan, tidak ada status yang dikarang.
     await setBadge(tabId, '', '#00000000');
     return;
   }
 
-  state.set(tabId, !!reply.active);
   await paintBadge(tabId, { active: reply.active, mode: reply.mode });
 }
 
@@ -124,7 +138,6 @@ chrome.runtime.onMessage.addListener((msg, sender) => {
   if (!tabId) return;
 
   if (msg.type === 'IC_STATE') {
-    state.set(tabId, !!msg.active);
     setBadge(
       tabId,
       msg.active ? MODE_BADGE[msg.mode] || MODE_BADGE.lengkap : '',
@@ -133,20 +146,19 @@ chrome.runtime.onMessage.addListener((msg, sender) => {
   }
 
   if (msg.type === 'IC_MODE') {
-    state.set(tabId, true);
     setBadge(tabId, MODE_BADGE[msg.mode] || MODE_BADGE.lengkap, '#D8380F');
   }
 });
 
-// Bersihkan state saat tab ditutup.
+// Lepaskan kunci bila tab ditutup saat toggle masih berjalan.
 chrome.tabs.onRemoved.addListener((tabId) => {
-  state.delete(tabId);
+  inFlight.delete(tabId);
 });
 
 // Reset badge ketika tab pindah halaman.
 chrome.tabs.onUpdated.addListener((tabId, changeInfo) => {
   if (changeInfo.status === 'loading') {
-    state.delete(tabId);
+    inFlight.delete(tabId);
     setBadge(tabId, '', '#00000000');
   }
 });
@@ -154,5 +166,5 @@ chrome.tabs.onUpdated.addListener((tabId, changeInfo) => {
 /* Hook uji: hanya aktif bila harness memasang globalThis.__IC_TEST__
  * sebelum skrip ini dievaluasi. Tidak diekspos ke halaman web. */
 if (globalThis.__IC_TEST__) {
-  globalThis.__IC_TEST_HOOKS__ = { toggle: toggle, state: state };
+  globalThis.__IC_TEST_HOOKS__ = { toggle: toggle, inFlight: inFlight };
 }
