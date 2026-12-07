@@ -30,14 +30,6 @@
   ];
   var DEFAULT_MODE = 'lengkap';
 
-  var STYLE_RULE = [
-    'display', 'position', 'width', 'height', 'margin', 'padding', 'gap',
-    'font-size', 'font-weight', 'line-height', 'font-family', 'color',
-    'background-color', 'border', 'border-radius',
-    'flex-direction', 'flex-wrap', 'justify-content', 'align-items',
-    'flex-grow', 'flex-shrink', 'grid-template-columns', 'grid-template-rows'
-  ];
-
   var ATTR_PRIORITY = [
     'id', 'class', 'role', 'type', 'name', 'href', 'src', 'alt', 'title',
     'placeholder', 'value', 'for', 'target', 'rel', 'aria-label', 'data-testid'
@@ -280,46 +272,43 @@
 
   /* ================================================================ XPath */
 
-  function shortXPath(el) {
-    if (el.id && /^[A-Za-z_][\w.-]*$/.test(el.id)) {
-      var tail = [];
-      var node = el;
-      while (node && node.tagName !== 'HTML') {
-        if (node.id) break;
-        var parent = node.parentElement;
-        if (parent) {
-          var sibs = sameTagSiblings(node);
-          tail.unshift(
-            node.tagName.toLowerCase() +
-              (sibs.length > 1 ? '[' + (sibs.indexOf(node) + 1) + ']' : '')
-          );
-        }
-        node = parent;
-      }
-      return '//*[@id="' + el.id + '"]' + (tail.length ? '/' + tail.join('/') : '');
-    }
+  function xpathIndex(el) {
+    var sibs = sameTagSiblings(el);
+    return sibs.length > 1 ? '[' + (sibs.indexOf(el) + 1) + ']' : '';
+  }
 
+  function hasSimpleId(el) {
+    return !!(el.id && /^[A-Za-z_][\w.-]*$/.test(el.id));
+  }
+
+  /**
+   * XPath ringkas: berhenti pada leluhur ber-id, atau turun sampai /html.
+   * Segmen digabung dengan satu pemisah sehingga tidak pernah menghasilkan
+   * '///' ketika akar sudah berupa '//*[@id="…"]'.
+   */
+  function shortXPath(el) {
     var parts = [];
     var cur = el;
     var guard = 0;
-    while (cur && guard < 12) {
-      if (cur.tagName === 'HTML') break;
-      if (cur.id && /^[A-Za-z_][\w.-]*$/.test(cur.id)) {
+
+    while (cur && guard < 14) {
+      if (cur.tagName === 'HTML') {
+        // Jalur absolut harus dimulai dari root /html agar dapat dievaluasi.
+        parts.unshift('html');
+        break;
+      }
+      if (hasSimpleId(cur)) {
         parts.unshift('//*[@id="' + cur.id + '"]');
         break;
       }
-      var p = cur.parentElement;
-      var index = '';
-      if (p) {
-        var sibs = sameTagSiblings(cur);
-        if (sibs.length > 1) index = '[' + (sibs.indexOf(cur) + 1) + ']';
-      }
-      parts.unshift(cur.tagName.toLowerCase() + index);
-      cur = p;
+      parts.unshift(cur.tagName.toLowerCase() + xpathIndex(cur));
+      cur = cur.parentElement;
       guard++;
     }
+
     if (!parts.length) return '/html';
-    return (parts[0] === 'html' ? '' : '/') + '/' + parts.join('/');
+    if (parts[0].indexOf('//*') === 0) return parts.join('/');
+    return '/' + parts.join('/');
   }
 
   /* ============================================================ atribut */
@@ -371,10 +360,11 @@
   }
 
   function outerHtml(el) {
-    var raw = '';
+    var raw;
     try {
       raw = el.outerHTML || '';
     } catch (err) {
+      // Elemen di dokumen lain / sudah dilepas: perlakukan sebagai kosong.
       raw = '';
     }
     var html = compactDataUri(raw);
@@ -690,9 +680,10 @@
   }
 
   function spacingClass(prefix, value) {
+    // 'auto' harus diperiksa sebelum pxOf(): parseFloat('auto') = NaN.
+    if (value === 'auto') return prefix + '-auto';
     var n = pxOf(value);
     if (n === null) return null;
-    if (value === 'auto') return prefix + '-auto';
     var rounded = Math.round(n);
     if (SPACING_BY_PX[rounded] !== undefined) return prefix + '-' + SPACING_BY_PX[rounded];
     if (rounded === 0) return prefix + '-0';
@@ -726,7 +717,8 @@
     if (!c) return null;
     if (c.a === 0) return prefix + '-transparent';
     var hex = colorToHex(c);
-    var name = TW_BY_HEX[hex];
+    // colorToHex() mengembalikan HEX huruf besar; kunci TW_BY_HEX huruf kecil.
+    var name = TW_BY_HEX[hex.toLowerCase()];
     if (name) return prefix + '-' + name;
     return prefix + '-[' + hex.toLowerCase() + ']';
   }
@@ -881,6 +873,12 @@
 
   function trackCount(value) {
     if (!value || value === 'none') return 0;
+
+    // Computed style Chrome menulis grid seragam sebagai
+    // `repeat(<n>, minmax(0px, 1fr))`; hitung n, bukan 1 grup.
+    var rep = /^repeat\(\s*(\d+)\s*,/.exec(value);
+    if (rep) return parseInt(rep[1], 10);
+
     var depth = 0;
     var count = 1;
     for (var i = 0; i < value.length; i++) {
@@ -1107,7 +1105,7 @@
     area.style.opacity = '0';
     document.body.appendChild(area);
     area.select();
-    var ok = false;
+    var ok;
     try {
       ok = document.execCommand('copy');
     } catch (err) {
@@ -1153,11 +1151,14 @@
 
     var rect = el.getBoundingClientRect();
     var vw = window.innerWidth;
-    var vh = window.innerHeight;
 
-    box.style.transform = 'translate(' + rect.left + 'px,' + rect.top + 'px)';
-    box.style.width = rect.width + 'px';
-    box.style.height = rect.height + 'px';
+    // Posisi: top/left 0 (content.css) + transform, agar tidak memicu layout.
+    // Ukuran: inline style; content.css sengaja TIDAK mendeklarasikan
+    // width/height pada .ic-box supaya nilai di bawah ini menang.
+    box.style.transform =
+      'translate(' + Math.round(rect.left) + 'px,' + Math.round(rect.top) + 'px)';
+    box.style.width = Math.round(rect.width) + 'px';
+    box.style.height = Math.round(rect.height) + 'px';
     box.classList.add('is-visible');
 
     tipTag.textContent = '<' + tagLabel(el) + '>';
@@ -1370,6 +1371,23 @@
   }
 
   syncModeUI();
+
+  /* ============================================================ test hook */
+  // Hanya dipasang bila harness uji menyetel window.__IC_TEST__ lebih dulu.
+  // API publik __IC__ (dipakai halaman demo) tidak ikut melebar.
+  if (window.__IC_TEST__) {
+    window.__IC_TEST_HOOKS__ = {
+      spacingClass: spacingClass,
+      sizeClass: sizeClass,
+      trackCount: trackCount,
+      shortXPath: shortXPath,
+      colorClass: colorClass,
+      colorToHex: colorToHex,
+      tailwindClasses: tailwindClasses,
+      paint: paint,
+      fallbackCopy: fallbackCopy
+    };
+  }
 
   /* ================================================================= API */
   // Dipakai halaman demo agar menjalankan berkas konten yang sama persis.

@@ -32,13 +32,32 @@ async function setBadge(tabId, text, color) {
   }
 }
 
-async function send(tabId, message) {
+// Mengembalikan balasan content script, atau null bila tab tidak menjawab.
+async function ask(tabId, message) {
   try {
-    await chrome.tabs.sendMessage(tabId, message);
-    return true;
+    const reply = await chrome.tabs.sendMessage(tabId, message);
+    return reply || null;
   } catch (err) {
-    return false;
+    return null;
   }
+}
+
+// Cek status sebenarnya di halaman. content.js adalah sumber kebenaran:
+// state Map bisa kosong karena service worker MV3 dihentikan saat idle.
+async function queryState(tabId) {
+  const reply = await ask(tabId, { type: 'IC_QUERY' });
+  if (!reply) return null;
+  return { active: !!reply.active, mode: reply.mode };
+}
+
+function badgeFor(current) {
+  if (!current || !current.active) return ['', '#00000000'];
+  return [MODE_BADGE[current.mode] || MODE_BADGE.lengkap, '#D8380F'];
+}
+
+async function paintBadge(tabId, current) {
+  const [text, color] = badgeFor(current);
+  await setBadge(tabId, text, color);
 }
 
 async function toggle(tabId, url) {
@@ -46,41 +65,43 @@ async function toggle(tabId, url) {
 
   if (!isReadableUrl(url)) {
     // Halaman bawaan browser (chrome://, chrome web store) tidak bisa diinspeksi.
-    try {
-      await setBadge(tabId, 'N/A', '#8A8474');
-    } catch (e) { /* abaikan */ }
+    await setBadge(tabId, 'N/A', '#8A8474');
     return;
   }
 
-  const next = !(state.get(tabId) ?? false);
-  state.set(tabId, next);
+  // 1. Tanya status aktual lebih dulu (bukan menebak dari Map yang bisa basi).
+  let current = await queryState(tabId);
 
-  let delivered = await send(tabId, { type: 'IC_TOGGLE', active: next });
-
-  if (!delivered) {
-    // Content script belum terpasang (mis. halaman dimuat sebelum ekstensi aktif).
+  if (!current) {
+    // 2. Content script belum terpasang (mis. halaman dimuat sebelum ekstensi
+    //    aktif). Injeksi tidak mengubah status: content.js mulai non-aktif.
     try {
       await chrome.scripting.executeScript({ target: { tabId }, files: ['content.js'] });
       await chrome.scripting.insertCSS({ target: { tabId }, files: ['content.css'] });
-      delivered = await send(tabId, { type: 'IC_TOGGLE', active: next });
+      current = await queryState(tabId);
     } catch (err) {
-      delivered = false;
+      current = null;
+    }
+    if (!current) {
+      state.delete(tabId);
+      await setBadge(tabId, '', '#00000000');
+      return;
     }
   }
 
-  if (!delivered) {
+  // 3. Kirim aksi yang berlawanan dengan status aktual.
+  const next = !current.active;
+  const reply = await ask(tabId, { type: 'IC_TOGGLE', active: next });
+
+  if (!reply) {
+    // Pengiriman gagal: jangan menyimpan state optimistis.
     state.delete(tabId);
     await setBadge(tabId, '', '#00000000');
     return;
   }
 
-  if (next) {
-    const current = await send(tabId, { type: 'IC_QUERY' });
-    void current;
-    await setBadge(tabId, MODE_BADGE.lengkap, '#D8380F');
-  } else {
-    await setBadge(tabId, '', '#00000000');
-  }
+  state.set(tabId, !!reply.active);
+  await paintBadge(tabId, { active: reply.active, mode: reply.mode });
 }
 
 // Pintasan keyboard global (terdaftar di manifest -> commands).
@@ -97,6 +118,8 @@ chrome.action.onClicked.addListener((tab) => {
 // Content script melaporkan perubahan status maupun mode salinan.
 chrome.runtime.onMessage.addListener((msg, sender) => {
   if (!msg || !msg.type) return;
+  // Hanya terima laporan dari content script ekstensi ini sendiri.
+  if (sender.id && sender.id !== chrome.runtime.id) return;
   const tabId = sender.tab && sender.tab.id;
   if (!tabId) return;
 
@@ -127,3 +150,9 @@ chrome.tabs.onUpdated.addListener((tabId, changeInfo) => {
     setBadge(tabId, '', '#00000000');
   }
 });
+
+/* Hook uji: hanya aktif bila harness memasang globalThis.__IC_TEST__
+ * sebelum skrip ini dievaluasi. Tidak diekspos ke halaman web. */
+if (globalThis.__IC_TEST__) {
+  globalThis.__IC_TEST_HOOKS__ = { toggle: toggle, state: state };
+}

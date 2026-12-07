@@ -27,5 +27,9 @@
     "noUnusedParameters": true,
     "noFallthroughCasesInSwitch": true
   },
-  "include": ["src", "vite.config.ts"]
+  /* src/extension (JS ekstensi) diperiksa terpisah oleh tsconfig.extension.json
+     melalui `npm run typecheck`; deklarasi global-nya dieksklusi di sini agar
+     tidak bentrok dengan tipe window.__IC__ di src/useInspector.ts. */
+  "include": ["src", "tests", "vite.config.ts", "vitest.config.ts"],
+  "exclude": ["src/extension/globals.d.ts"]
 }
