@@ -101,6 +101,6 @@ export function loadBackground(fake: ReturnType<typeof createFakeChrome>) {
   new Function(readExt("background.js"))();
   return (globalThis as any).__IC_TEST_HOOKS__ as {
     toggle: (tabId?: number, url?: string) => Promise<void>;
-    state: Map<number, boolean>;
+    inFlight: Set<number>;
   };
 }

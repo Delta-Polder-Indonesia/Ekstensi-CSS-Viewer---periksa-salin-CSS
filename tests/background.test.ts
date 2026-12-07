@@ -26,7 +26,9 @@ describe("S10/S11 — toggle() memakai status aktual dari content.js", () => {
     await bg.toggle(1, PAGE);
 
     expect(fake.sendMessage).toHaveBeenCalledWith(1, { type: "IC_TOGGLE", active: true });
-    expect(bg.state.get(1)).toBe(true);
+    // Tidak ada cache status internal (content.js sumber kebenaran) dan kunci
+    // per-tab sudah dilepas setelah selesai.
+    expect(bg.inFlight.has(1)).toBe(false);
     expectBadge(fake, "FUL", "#D8380F");
   });
 
@@ -37,7 +39,7 @@ describe("S10/S11 — toggle() memakai status aktual dari content.js", () => {
       toggleReply: (msg) => ({ ok: true, active: !!msg.active, mode: "css" }),
     });
     const bg = loadBackground(fake);
-    expect(bg.state.size).toBe(0);
+    expect(bg.inFlight.size).toBe(0);
 
     await bg.toggle(1, PAGE);
 
@@ -72,7 +74,7 @@ describe("S10/S11 — toggle() memakai status aktual dari content.js", () => {
 
     await bg.toggle(1, PAGE);
 
-    expect(bg.state.has(1)).toBe(false);
+    expect(bg.inFlight.has(1)).toBe(false);
     expectBadge(fake, "");
   });
 
@@ -112,7 +114,7 @@ describe("S10/S11 — toggle() memakai status aktual dari content.js", () => {
     await bg.toggle(1, "chrome://extensions");
 
     expect(fake.sendMessage).not.toHaveBeenCalled();
-    expect(bg.state.size).toBe(0);
+    expect(bg.inFlight.size).toBe(0);
     expectBadge(fake, "N/A", "#8A8474");
   });
 
@@ -137,14 +139,83 @@ describe("S10/S11 — toggle() memakai status aktual dari content.js", () => {
     });
     const bg = loadBackground(fake);
     await bg.toggle(1, PAGE);
-    expect(bg.state.get(1)).toBe(true);
+    expect(bg.inFlight.has(1)).toBe(false);
 
     fake.listeners.removed(1);
-    expect(bg.state.has(1)).toBe(false);
+    expect(bg.inFlight.has(1)).toBe(false);
 
     await bg.toggle(1, PAGE);
     fake.listeners.updated(1, { status: "loading" });
-    expect(bg.state.has(1)).toBe(false);
+    expect(bg.inFlight.has(1)).toBe(false);
     expect(vi.mocked(fake.chrome.action.setBadgeText)).toHaveBeenCalled();
+  });
+});
+
+describe("kunci konkurensi toggle() per tabId", () => {
+  beforeEach(() => {
+    delete (globalThis as any).chrome;
+    delete (globalThis as any).__IC_TEST_HOOKS__;
+  });
+
+  /** Reply yang bisa ditahan agar toggle() tetap berjalan saat kita memicu klik kedua. */
+  function deferred() {
+    let release!: () => void;
+    const gate = new Promise<void>((r) => (release = r));
+    return { gate, release };
+  }
+
+  it("klik kedua saat toggle pertama berjalan tidak mengirim IC_TOGGLE lagi", async () => {
+    const { gate, release } = deferred();
+    const fake = createFakeChrome({
+      queryReply: async () => ({ ok: true, active: false, mode: "lengkap" }),
+      toggleReply: async (msg) => {
+        await gate; // tahan sampai test melepasnya
+        return { ok: true, active: !!msg.active, mode: "lengkap" };
+      },
+    });
+    const bg = loadBackground(fake);
+
+    const first = bg.toggle(1, PAGE); // berjalan, tertahan di IC_TOGGLE
+    await Promise.resolve();
+    // Klik beruntun saat proses masih berjalan.
+    const second = bg.toggle(1, PAGE);
+    const third = bg.toggle(1, PAGE);
+
+    expect(bg.inFlight.has(1)).toBe(true);
+    release();
+    await Promise.all([first, second, third]);
+
+    const toggleCalls = fake.sendMessage.mock.calls.filter(
+      (c) => (c[1] as { type: string }).type === "IC_TOGGLE"
+    );
+    expect(toggleCalls).toHaveLength(1);
+    expect(bg.inFlight.has(1)).toBe(false);
+  });
+
+  it("tab berbeda tidak saling memblokir", async () => {
+    const fake = createFakeChrome({
+      queryReply: async () => ({ ok: true, active: false, mode: "lengkap" }),
+      toggleReply: (msg) => ({ ok: true, active: !!msg.active, mode: "lengkap" }),
+    });
+    const bg = loadBackground(fake);
+
+    await Promise.all([bg.toggle(1, PAGE), bg.toggle(2, PAGE)]);
+
+    const themes = fake.sendMessage.mock.calls.filter(
+      (c) => (c[1] as { type: string }).type === "IC_TOGGLE"
+    );
+    expect(themes.map((c) => c[0]).sort()).toEqual([1, 2]);
+  });
+
+  it("kunci tetap dilepas walau pengiriman gagal (finally)", async () => {
+    const fake = createFakeChrome({
+      queryReply: async () => ({ ok: true, active: false, mode: "lengkap" }),
+      // toggleReply tidak ada -> sendMessage melempar
+    });
+    const bg = loadBackground(fake);
+
+    await bg.toggle(1, PAGE);
+
+    expect(bg.inFlight.has(1)).toBe(false);
   });
 });
