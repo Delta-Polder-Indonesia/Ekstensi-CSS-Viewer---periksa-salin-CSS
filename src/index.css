@@ -90,15 +90,9 @@
 
 /* ------------------------------------------------------- inspector state */
 
-html.ic-on,
-html.ic-on * {
-  cursor: crosshair !important;
-}
-
-html.ic-on [data-ui],
-html.ic-on [data-ui] * {
-  cursor: pointer !important;
-}
+/* Aturan `html.ic-on` (crosshair/pointer) sengaja TIDAK diduplikasi di sini:
+   satu-satunya definisi ada di src/extension/content.css, yang juga diimpor
+   App.tsx agar demo memakai stylesheet yang sama dengan ekstensi. */
 
 @media (prefers-reduced-motion: reduce) {
   html {

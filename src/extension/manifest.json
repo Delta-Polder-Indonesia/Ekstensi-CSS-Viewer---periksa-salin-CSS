@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "Inspect Copy - Inspektor Elemen",
   "version": "2.0.0",
-  "description": "Mode inspeksi klik-untuk-menyalin: sorot elemen, pilih mode salinan (Lengkap, CSS, Tailwind, HTML, Aset/Warna), lalu salin identitas, blok CSS, utility Tailwind, SVG, URL media, kode warna HEX/RGB, dan potongan HTML.",
+  "description": "Klik elemen mana pun untuk menyalin selector, blok CSS, utility Tailwind, HTML, kode SVG, URL media, serta warna HEX/RGB.",
   "permissions": ["clipboardWrite", "activeTab", "scripting"],
   "background": {
     "service_worker": "background.js"

@@ -3,7 +3,7 @@ import backgroundSrc from "./extension/background.js?raw";
 import contentSrc from "./extension/content.js?raw";
 import cssSrc from "./extension/content.css?raw";
 import manifestSrc from "./extension/manifest.json?raw";
-import { showToast } from "./toast";
+import { copyToClipboard, showToast } from "./toast";
 
 type Lang = "js" | "css" | "json";
 
@@ -85,12 +85,8 @@ export default function SourceBrowser() {
   );
 
   const copy = async () => {
-    try {
-      await navigator.clipboard.writeText(file.code);
-      showToast(`${file.name} tersalin ke clipboard`);
-    } catch {
-      showToast("Gagal menyalin");
-    }
+    const ok = await copyToClipboard(file.code);
+    showToast(ok ? `${file.name} tersalin ke clipboard` : "Gagal menyalin");
   };
 
   const download = () => {
