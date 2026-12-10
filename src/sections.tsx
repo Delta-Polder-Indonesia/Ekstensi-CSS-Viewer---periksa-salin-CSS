@@ -585,6 +585,51 @@ const INSTALL = [
   },
 ];
 
+const INSTALL_CHECK = [
+  {
+    k: "Alt+Shift+I",
+    t: "Mode salin",
+    d: "Arahkan kursor ke elemen: lembar menampilkan target & ukuran sebelum Anda menekan Salin target.",
+  },
+  {
+    k: "Alt+Shift+C",
+    t: "Warna mandiri",
+    d: "Saat mode salin mati, Detektor Warna tetap terbuka; coba Gaya elemen atau Titik foto.",
+  },
+  {
+    k: "Badge ON",
+    t: "Berjalan berdampingan",
+    d: "Buka Detektor Warna dari lembar salin: mode salin tetap aktif dan Escape di panel warna tidak mematikannya.",
+  },
+];
+
+const TECH_LIMITS = [
+  {
+    t: "Halaman bawaan browser",
+    d: "chrome://, Chrome Web Store, dan halaman internal lain tidak dapat diinspeksi; badge menampilkan N/A.",
+  },
+  {
+    t: "Pipet layar (EyeDropper)",
+    d: "Memerlukan konteks aman (HTTPS atau localhost) dan gestur pengguna. Bila API tidak tersedia, gunakan Titik foto.",
+  },
+  {
+    t: "Piksel foto & kuota tangkapan",
+    d: "Gambar same-origin dibaca lewat kanvas lokal; foto lintas asal memakai captureVisibleTab PNG (sekitar 2 kali/detik) dengan jeda kuota otomatis.",
+  },
+  {
+    t: "Token :root lintas asal",
+    d: "Stylesheet dari origin lain tanpa CORS tidak dapat dibaca cssRules-nya, sehingga token di dalamnya dilewati.",
+  },
+  {
+    t: "Kontras di atas gradien / gambar",
+    d: "Rasio WCAG teks terhadap latar solid bersifat perkiraan; ukur piksel nyatanya lewat Titik foto. Balik lawan membalik pasangan tanpa mengubah rasio.",
+  },
+  {
+    t: "Data & penyimpanan lokal",
+    d: "745 nama warna dibundel tanpa unduhan saat runtime; riwayat maksimal 50 warna dan posisi sidebar disimpan di storage.local profil browser.",
+  },
+];
+
 export function Install() {
   return (
     <section id="pasang" data-index="05">
@@ -595,28 +640,55 @@ export function Install() {
       />
 
       <div className="grid border-t border-ink/15 lg:grid-cols-12">
-        <ol className="border-b border-ink/15 lg:col-span-7 lg:border-b-0 lg:border-r">
-          {INSTALL.map((item) => (
-            <li
-              key={item.n}
-              className="flex gap-5 border-b border-ink/15 px-6 py-6 last:border-b-0 lg:px-10"
-            >
-              <span className="mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center border border-ink font-mono text-[11px] font-semibold">
-                {item.n}
-              </span>
-              <div>
-                <h3 className="font-display text-[15px] font-extrabold uppercase tracking-[-0.01em]">
-                  {item.t}
-                </h3>
-                <p className="mt-1.5 max-w-[58ch] text-[14.5px] leading-[1.6] text-ink-2">
-                  {item.d}
-                </p>
-              </div>
-            </li>
-          ))}
-        </ol>
+        <div className="flex flex-col border-b border-ink/15 lg:col-span-7 lg:border-b-0 lg:border-r">
+          <ol>
+            {INSTALL.map((item) => (
+              <li
+                key={item.n}
+                className="flex gap-5 border-b border-ink/15 px-6 py-6 last:border-b-0 lg:px-10"
+              >
+                <span className="mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center border border-ink font-mono text-[11px] font-semibold">
+                  {item.n}
+                </span>
+                <div>
+                  <h3 className="font-display text-[15px] font-extrabold uppercase tracking-[-0.01em]">
+                    {item.t}
+                  </h3>
+                  <p className="mt-1.5 max-w-[58ch] text-[14.5px] leading-[1.6] text-ink-2">
+                    {item.d}
+                  </p>
+                </div>
+              </li>
+            ))}
+          </ol>
 
-        <div className="lg:col-span-5">
+          <div className="flex flex-1 flex-col border-t border-ink/15">
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-ink/15 bg-paper-2/60 px-6 py-2.5 font-mono text-[10px] uppercase tracking-[0.16em] lg:px-10">
+              <span className="font-semibold text-ink">
+                Uji cepat setelah Load unpacked
+              </span>
+              <span className="text-muted">±1 menit · v{EXTENSION_VERSION}</span>
+            </div>
+            <ul className="flex flex-1 flex-col">
+              {INSTALL_CHECK.map((item) => (
+                <li
+                  key={item.k}
+                  className="grid flex-1 content-center gap-1.5 border-b border-ink/15 px-6 py-3.5 last:border-b-0 sm:grid-cols-[108px_1fr] sm:items-baseline sm:gap-4 lg:px-10"
+                >
+                  <span className="w-fit border border-ink/35 bg-paper-2 px-2 py-0.5 font-mono text-[10.5px] font-semibold text-ink">
+                    {item.k}
+                  </span>
+                  <p className="text-[13.5px] leading-[1.55] text-ink-2">
+                    <strong className="font-semibold text-ink">{item.t}:</strong>{" "}
+                    {item.d}
+                  </p>
+                </li>
+              ))}
+            </ul>
+          </div>
+        </div>
+
+        <div className="flex flex-col lg:col-span-5">
           <div className="border-b border-ink/15 bg-ink px-6 py-3 font-mono text-[10px] uppercase tracking-[0.18em] text-marker lg:px-8">
             Catatan teknis
           </div>
@@ -658,7 +730,7 @@ export function Install() {
             <p className="font-mono text-[10px] uppercase tracking-[0.16em] text-muted">
               Izin
             </p>
-            <ul className="mt-2 space-y-1.5 font-mono text-[12px] text-ink-2">
+            <ul className="mt-2 space-y-1.5 font-mono text-[12px] leading-[1.55] text-ink-2">
               <li>activeTab - akses tab aktif & tangkapan piksel PNG</li>
               <li>scripting - injeksi ulang & muat modul warna on-demand</li>
               <li>storage - riwayat 50 warna & posisi sidebar secara lokal</li>
@@ -669,45 +741,64 @@ export function Install() {
             </ul>
           </div>
 
-          <div className="px-6 py-5 lg:px-8">
+          <div className="flex flex-1 flex-col px-6 py-5 lg:px-8">
             <p className="font-mono text-[10px] uppercase tracking-[0.16em] text-muted">
-              Batasan
+              Pemasangan & pembaruan
             </p>
-            <ul className="mt-2 space-y-1.5 text-[14px] leading-[1.55] text-ink-2">
-              <li>
-                Halaman bawaan browser (chrome://, Chrome Web Store) tidak bisa
-                diinspeksi; badge menampilkan N/A.
-              </li>
-              <li>
-                Pipet layar (EyeDropper) memerlukan konteks aman (HTTPS atau
-                localhost) dan gestur pengguna. Titik foto memakai kanvas lokal
-                untuk gambar same-origin, lalu captureVisibleTab PNG untuk foto
-                lintas asal; browser membatasi tangkapan sekitar 2 kali/detik
-                sehingga alat memberi jeda kuota otomatis.
-              </li>
-              <li>
-                Token :root dari stylesheet lintas asal tanpa CORS tidak dapat
-                dibaca cssRules-nya dan dilewati.
-              </li>
-              <li>
-                Kontras WCAG untuk teks di atas gradien atau background-image
-                dihitung terhadap latar solid sebagai perkiraan; gunakan Titik
-                foto untuk piksel nyatanya. Tombol Balik lawan membalik pasangan
-                kontras tanpa mengubah rasionya.
-              </li>
-              <li>
-                Setiap kali berkas diubah, tekan tombol reload di halaman
-                ekstensi.
-              </li>
-              <li>
-                Situs biasa tidak bisa memasang ekstensi otomatis. Untuk alur
-                Add to Chrome + auto-update, terbitkan ke Chrome Web Store
-                (bisa Unlisted) dengan ikon PNG + blok icons di manifest.json,
-                lalu isi VITE_CHROME_WEB_STORE_URL.
-              </li>
-            </ul>
+            <p className="mt-2 text-[14px] leading-[1.6] text-ink-2">
+              Pada mode Load unpacked, tekan tombol reload di halaman ekstensi
+              setiap kali berkas diubah. Situs biasa tidak dapat memasang
+              ekstensi otomatis: untuk alur Add to Chrome + auto-update,
+              terbitkan ke Chrome Web Store (public atau Unlisted) dengan ikon
+              PNG + blok icons di manifest.json, lalu isi
+              VITE_CHROME_WEB_STORE_URL.
+            </p>
+            <div className="mt-auto pt-3">
+              <a
+                href="#berkas"
+                className="inline-flex w-fit items-center gap-2 border border-ink/35 bg-paper-2 px-2.5 py-1 font-mono text-[10px] uppercase tracking-[0.14em] text-ink transition-colors hover:border-ink hover:bg-ink hover:text-paper"
+              >
+                Lihat {EXTENSION_FILES.length} berkas sumber · {EXTENSION_ZIP_NAME}
+              </a>
+            </div>
           </div>
         </div>
+      </div>
+
+      <div className="border-t border-ink/15">
+        <div className="flex flex-wrap items-baseline justify-between gap-2 border-b border-ink/15 px-6 py-3 lg:px-10">
+          <p className="font-mono text-[10px] font-semibold uppercase tracking-[0.16em] text-ink">
+            Batasan teknis
+          </p>
+          <p className="font-mono text-[10px] uppercase tracking-[0.12em] text-muted">
+            {TECH_LIMITS.length} catatan perilaku browser & data lokal
+          </p>
+        </div>
+        <ol className="grid md:grid-cols-2">
+          {TECH_LIMITS.map((item, i) => (
+            <li
+              key={item.t}
+              className={[
+                "flex gap-3.5 border-ink/15 px-6 py-4 lg:px-8",
+                i < TECH_LIMITS.length - 1 ? "border-b" : "",
+                i < TECH_LIMITS.length - 2 ? "md:border-b" : "md:border-b-0",
+                i % 2 === 0 ? "md:border-r" : "",
+              ].join(" ")}
+            >
+              <span className="mt-0.5 shrink-0 font-mono text-[10px] font-semibold text-signal">
+                {String(i + 1).padStart(2, "0")}
+              </span>
+              <div>
+                <h3 className="font-mono text-[11px] font-semibold uppercase tracking-[0.06em] text-ink">
+                  {item.t}
+                </h3>
+                <p className="mt-1 text-[13.5px] leading-[1.55] text-ink-2">
+                  {item.d}
+                </p>
+              </div>
+            </li>
+          ))}
+        </ol>
       </div>
     </section>
   );
