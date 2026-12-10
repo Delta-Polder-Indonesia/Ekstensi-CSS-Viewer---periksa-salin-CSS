@@ -1,25 +1,15 @@
 import { useMemo, useState } from "react";
-import backgroundSrc from "./extension/background.js?raw";
-import contentSrc from "./extension/content.js?raw";
-import cssSrc from "./extension/content.css?raw";
-import manifestSrc from "./extension/manifest.json?raw";
+import {
+  downloadExtensionZip,
+  EXTENSION_FILES,
+  EXTENSION_ZIP_NAME,
+  saveBlob,
+} from "./extensionBundle";
 import { copyToClipboard, showToast } from "./toast";
 
 type Lang = "js" | "css" | "json";
 
-type FileEntry = {
-  name: string;
-  lang: Lang;
-  role: string;
-  code: string;
-};
-
-const FILES: FileEntry[] = [
-  { name: "manifest.json", lang: "json", role: "Izin, pintasan, content script", code: manifestSrc },
-  { name: "background.js", lang: "js", role: "Service worker: toggle & badge", code: backgroundSrc },
-  { name: "content.js", lang: "js", role: "Panel mode, ekstraksi, konversi, salin", code: contentSrc },
-  { name: "content.css", lang: "css", role: "Gaya overlay flat, z-index maks", code: cssSrc },
-];
+const FILES = EXTENSION_FILES;
 
 /* ------------------------------------------------------------- highlight */
 
@@ -90,16 +80,16 @@ export default function SourceBrowser() {
   };
 
   const download = () => {
-    const blob = new Blob([file.code], { type: "text/plain;charset=utf-8" });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = file.name;
-    document.body.appendChild(a);
-    a.click();
-    document.body.removeChild(a);
-    URL.revokeObjectURL(url);
+    saveBlob(
+      new Blob([file.code], { type: "text/plain;charset=utf-8" }),
+      file.name
+    );
     showToast(`${file.name} diunduh`);
+  };
+
+  const downloadAll = () => {
+    downloadExtensionZip();
+    showToast(`${EXTENSION_ZIP_NAME} diunduh`);
   };
 
   return (
@@ -125,7 +115,7 @@ export default function SourceBrowser() {
                 {lineCount} baris / {size} byte
               </span>
             </div>
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2">
               <button
                 type="button"
                 data-ui
@@ -141,6 +131,15 @@ export default function SourceBrowser() {
                 className="border border-paper/35 px-3 py-1.5 font-mono text-[10px] uppercase tracking-[0.16em] text-paper transition-colors hover:bg-paper hover:text-ink"
               >
                 Unduh
+              </button>
+              <button
+                type="button"
+                data-ui
+                onClick={downloadAll}
+                title={EXTENSION_ZIP_NAME}
+                className="border border-marker/70 px-3 py-1.5 font-mono text-[10px] uppercase tracking-[0.16em] text-marker transition-colors hover:bg-marker hover:text-ink"
+              >
+                Unduh semua (.zip)
               </button>
             </div>
           </div>
@@ -204,8 +203,9 @@ export default function SourceBrowser() {
         </div>
 
         <p className="mt-4 max-w-[70ch] font-mono text-[11px] leading-relaxed text-muted">
-          Berkas juga tersedia untuk diunduh satu per satu melalui tombol
-          Unduh di atas, atau disalin langsung ke clipboard.
+          Unduh semua (.zip) mengemas keempat berkas dalam satu arsip siap
+          ekstrak untuk Load unpacked; berkas individual tetap bisa diunduh
+          lewat Unduh atau disalin lewat Salin.
         </p>
       </div>
     </section>

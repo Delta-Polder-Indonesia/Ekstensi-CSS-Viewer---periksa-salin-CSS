@@ -1,8 +1,13 @@
 import { useEffect, useRef, useState } from "react";
 import type { CSSProperties, SyntheticEvent } from "react";
+import {
+  CHROME_WEB_STORE_URL,
+  downloadExtensionZip,
+  EXTENSION_ZIP_NAME,
+} from "./extensionBundle";
 import { SectionHead } from "./SourceBrowser";
 import { buildPayload } from "./useInspector";
-import { copyText } from "./toast";
+import { copyText, showToast } from "./toast";
 
 const caliperUrl = `${import.meta.env.BASE_URL}images/caliper.jpg`;
 const deskUrl = `${import.meta.env.BASE_URL}images/desk.jpg`;
@@ -82,6 +87,14 @@ export function Masthead({
   modeLabel: string;
   onToggle: () => void;
 }) {
+  const downloadZip = () => {
+    downloadExtensionZip();
+    showToast(`${EXTENSION_ZIP_NAME} diunduh — lanjut ke 05 Pemasangan`, 2200);
+  };
+
+  const primaryCtaClass =
+    "inline-flex items-center gap-3 border border-ink bg-ink px-6 py-4 font-mono text-[11px] font-semibold uppercase tracking-[0.18em] text-paper transition-colors hover:border-signal hover:bg-signal";
+
   return (
     <header id="muka" data-index="01" className="relative">
       <div className="grid lg:grid-cols-12">
@@ -128,25 +141,49 @@ export function Masthead({
           </div>
 
           <div className="mt-8 flex flex-wrap items-center gap-4">
+            {CHROME_WEB_STORE_URL ? (
+              <a
+                href={CHROME_WEB_STORE_URL}
+                target="_blank"
+                rel="noopener noreferrer"
+                data-ui
+                className={primaryCtaClass}
+              >
+                <span className="h-2.5 w-2.5 rounded-full bg-signal" />
+                Tambahkan ke Chrome
+              </a>
+            ) : (
+              <button
+                type="button"
+                data-ui
+                onClick={downloadZip}
+                title={EXTENSION_ZIP_NAME}
+                className={primaryCtaClass}
+              >
+                <span className="h-2.5 w-2.5 rounded-full bg-signal" />
+                Unduh ekstensi (.ZIP)
+              </button>
+            )}
+
             <button
               type="button"
               data-ui
               onClick={onToggle}
               aria-pressed={inspect}
               className={[
-                "flex items-center gap-3 border px-6 py-4 font-mono text-[11px] font-semibold uppercase tracking-[0.18em] transition-colors",
+                "inline-flex items-center gap-3 border px-5 py-4 font-mono text-[11px] font-semibold uppercase tracking-[0.16em] transition-colors",
                 inspect
-                  ? "border-signal bg-signal text-paper"
-                  : "border-ink bg-ink text-paper hover:border-signal hover:bg-signal",
+                  ? "border-signal bg-paper text-signal"
+                  : "border-ink/35 bg-paper-2/60 text-ink hover:border-ink",
               ].join(" ")}
             >
               <span
                 className={[
                   "h-2.5 w-2.5 rounded-full",
-                  inspect ? "bg-paper" : "bg-signal",
+                  inspect ? "bg-signal" : "bg-ink/40",
                 ].join(" ")}
               />
-              {inspect ? "Mode inspeksi aktif" : "Aktifkan mode inspeksi"}
+              {inspect ? "Mode inspeksi aktif" : "Coba demo inspeksi"}
             </button>
 
             <div className="font-mono text-[11px] leading-relaxed text-ink-2">
@@ -154,15 +191,34 @@ export function Masthead({
                 Alt + Shift + I
               </span>
               <span className="ml-2">
-                {inspect ? "· Escape keluar · tombol 1-5 ganti mode" : "· pintasan keyboard"}
+                {inspect
+                  ? "· Escape keluar · tombol 1-5 ganti mode"
+                  : "· pintasan demo / ekstensi"}
               </span>
             </div>
           </div>
 
-          <p className="mt-4 max-w-[54ch] font-mono text-[11px] leading-relaxed text-muted">
-            {inspect
-              ? `Mode aktif: ${modeLabel}. Klik badge INSPECT: ON di pojok kanan atas untuk membuka panel mode, lalu klik elemen mana pun.`
-              : "Demo langsung: halaman ini menjalankan berkas content.js dan content.css yang sama dengan ekstensinya."}
+          <p className="mt-4 max-w-[58ch] font-mono text-[11px] leading-relaxed text-muted">
+            {inspect ? (
+              `Mode aktif: ${modeLabel}. Klik badge INSPECT: ON di pojok kanan atas untuk membuka panel mode, lalu klik elemen mana pun.`
+            ) : CHROME_WEB_STORE_URL ? (
+              "Membuka listing Chrome Web Store — klik Add to Chrome untuk memasang dengan pembaruan otomatis. Tombol Coba demo menjalankan content.js dan content.css yang sama di halaman ini."
+            ) : (
+              <>
+                {EXTENSION_ZIP_NAME} berisi 4 berkas dalam satu tingkat folder.
+                Ekstrak ZIP, lalu ikuti{" "}
+                <a
+                  href="#pasang"
+                  data-ui
+                  className="font-semibold text-ink-2 underline decoration-signal underline-offset-4 hover:text-signal"
+                >
+                  05 Pemasangan
+                </a>{" "}
+                (Load unpacked). Auto-install dari halaman web hanya tersedia
+                lewat Chrome Web Store; demo langsung tetap memakai berkas
+                ekstensi yang sama.
+              </>
+            )}
           </p>
         </div>
 
@@ -501,8 +557,8 @@ export function Modes({
 const INSTALL = [
   {
     n: "01",
-    t: "Simpan keempat berkas dalam satu folder",
-    d: "manifest.json, background.js, content.js, dan content.css harus berada di tingkat folder yang sama - tanpa subfolder.",
+    t: "Unduh lalu ekstrak berkas ZIP",
+    d: `Klik Unduh ekstensi (.ZIP) di bagian Muka atau Unduh semua (.zip) di bagian 04, lalu Extract All ${EXTENSION_ZIP_NAME}. Keempat berkas harus berada di tingkat folder yang sama - tanpa subfolder.`,
   },
   {
     n: "02",
@@ -517,7 +573,7 @@ const INSTALL = [
   {
     n: "04",
     t: "Klik Load unpacked",
-    d: "Pilih folder tempat keempat berkas tersimpan, lalu tekan Select Folder.",
+    d: "Pilih folder hasil ekstrak yang langsung berisi manifest.json (bukan berkas .zip dan bukan folder induknya), lalu tekan Select Folder.",
   },
   {
     n: "05",
@@ -532,7 +588,7 @@ export function Install() {
       <SectionHead
         index="05"
         title="Pemasangan"
-        note="chrome://extensions → Developer mode → Load unpacked"
+        note="Unduh ZIP → ekstrak → chrome://extensions → Load unpacked"
       />
 
       <div className="grid border-t border-ink/15 lg:grid-cols-12">
@@ -593,9 +649,11 @@ export function Install() {
               Izin
             </p>
             <ul className="mt-2 space-y-1.5 font-mono text-[12px] text-ink-2">
-              <li>clipboardWrite - menyalin hasil inspeksi</li>
               <li>activeTab - membaca tab yang sedang aktif</li>
               <li>scripting - menyuntikkan ulang content script bila perlu</li>
+              <li className="text-muted">
+                Menyalin lewat clipboard halaman; tanpa izin clipboardWrite
+              </li>
             </ul>
           </div>
 
@@ -613,8 +671,10 @@ export function Install() {
                 ekstensi.
               </li>
               <li>
-                Ikon toolbar opsional: tambahkan PNG bernama icon128.png lalu
-                isi blok icons pada manifest.json.
+                Situs biasa tidak bisa memasang ekstensi otomatis. Untuk alur
+                Add to Chrome + auto-update, terbitkan ke Chrome Web Store
+                (bisa Unlisted) dengan ikon PNG + blok icons di manifest.json,
+                lalu isi VITE_CHROME_WEB_STORE_URL.
               </li>
             </ul>
           </div>
