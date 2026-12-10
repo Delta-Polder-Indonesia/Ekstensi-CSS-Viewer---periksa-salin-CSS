@@ -13,6 +13,8 @@ const EXPECTED_NAMES = [
   "background.js",
   "content.js",
   "content.css",
+  "color-data.js",
+  "color-panel.js",
 ];
 
 /** Pembaca minimal EOCD + central directory + local header untuk metode STORE. */
@@ -65,7 +67,7 @@ describe("unduh paket ekstensi (.zip)", () => {
     expect(EXTENSION_ZIP_NAME).toBe(`inspect-copy-v${manifest.version}.zip`);
   });
 
-  it("mengemas persis keempat berkas src/extension di akar arsip", () => {
+  it("mengemas persis keenam berkas src/extension di akar arsip", () => {
     expect(EXTENSION_FILES.map((f) => f.name)).toEqual(EXPECTED_NAMES);
     const entries = readStoredEntries(buildExtensionZip());
     expect([...entries.keys()]).toEqual(EXPECTED_NAMES);

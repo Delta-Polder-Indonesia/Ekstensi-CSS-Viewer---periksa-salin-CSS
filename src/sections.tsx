@@ -3,6 +3,8 @@ import type { CSSProperties, SyntheticEvent } from "react";
 import {
   CHROME_WEB_STORE_URL,
   downloadExtensionZip,
+  EXTENSION_FILES,
+  EXTENSION_VERSION,
   EXTENSION_ZIP_NAME,
 } from "./extensionBundle";
 import { SectionHead } from "./SourceBrowser";
@@ -70,7 +72,7 @@ export function Rail({ current }: { current: string }) {
         className="font-mono text-[10px] tracking-[0.16em] text-muted"
         style={{ writingMode: "vertical-rl" }}
       >
-        REV B
+        REV C
       </span>
     </nav>
   );
@@ -205,7 +207,8 @@ export function Masthead({
               "Membuka listing Chrome Web Store — klik Add to Chrome untuk memasang dengan pembaruan otomatis. Tombol Coba demo menjalankan content.js dan content.css yang sama di halaman ini."
             ) : (
               <>
-                {EXTENSION_ZIP_NAME} berisi 4 berkas dalam satu tingkat folder.
+                {EXTENSION_ZIP_NAME} berisi {EXTENSION_FILES.length} berkas dalam
+                satu tingkat folder (mode salin + Detektor Warna mandiri).
                 Ekstrak ZIP, lalu ikuti{" "}
                 <a
                   href="#pasang"
@@ -250,10 +253,10 @@ export function Masthead({
         {[
           "Lembar 01-05",
           "5 mode salinan",
-          "4 berkas",
-          "Alt+Shift+I",
-          "Z-index 2147483647",
-          "Rev B",
+          `${EXTENSION_FILES.length} berkas`,
+          "Alt+Shift+I / C",
+          "745 warna lokal",
+          `v${EXTENSION_VERSION}`,
         ].map((item, i) => (
           <span
             key={item}
@@ -288,9 +291,9 @@ const STEPS = [
   },
   {
     n: "03",
-    title: "Pilih mode salinan",
-    body: "Klik badge untuk membuka panel mode, atau tekan tombol 1 sampai 5. Mode bisa diganti kapan saja bahkan ketika panel tertutup: Lengkap, CSS, Tailwind, HTML, dan Aset/Warna. Badge toolbar ikut menampilkan kode mode aktif.",
-    code: "1 2 3 4 5",
+    title: "Pilih mode & periksa target",
+    body: "Klik badge untuk membuka lembar mode: target yang disorot beserta ukurannya tampil sebelum disalin, lengkap dengan tombol Salin target dan navigasi panah / tombol 1 sampai 5 (Lengkap, CSS, Tailwind, HTML, Aset/Warna). Dari lembar yang sama ada tombol Detektor Warna — alat mandiri (Alt+Shift+C) untuk gaya elemen, piksel foto, palet halaman + token :root, riwayat 50 warna, basis 745 nama, kontras WCAG, dan harmoni HSL.",
+    code: "1-5 · Alt+Shift+C",
   },
   {
     n: "04",
@@ -558,7 +561,7 @@ const INSTALL = [
   {
     n: "01",
     t: "Unduh lalu ekstrak berkas ZIP",
-    d: `Klik Unduh ekstensi (.ZIP) di bagian Muka atau Unduh semua (.zip) di bagian 04, lalu Extract All ${EXTENSION_ZIP_NAME}. Keempat berkas harus berada di tingkat folder yang sama - tanpa subfolder.`,
+    d: `Klik Unduh ekstensi (.ZIP) di bagian Muka atau Unduh semua (.zip) di bagian 04, lalu Extract All ${EXTENSION_ZIP_NAME}. Seluruh ${EXTENSION_FILES.length} berkas harus berada di tingkat folder yang sama - tanpa subfolder. color-data.js dan color-panel.js baru dimuat ke tab saat Detektor Warna dipakai.`,
   },
   {
     n: "02",
@@ -577,8 +580,8 @@ const INSTALL = [
   },
   {
     n: "05",
-    t: "Jalankan mode inspeksi",
-    d: "Klik ikon ekstensi atau tekan Alt+Shift+I, pilih mode lewat panel badge atau tombol 1-5, lalu arahkan kursor ke halaman mana pun.",
+    t: "Jalankan mode salin atau Detektor Warna",
+    d: "Klik ikon ekstensi atau tekan Alt+Shift+I untuk menyalin elemen. Tekan Alt+Shift+C (atau tombol Detektor Warna di panel) untuk membuka sidebar warna mandiri kapan saja, termasuk saat mode salin sedang mati.",
   },
 ];
 
@@ -623,24 +626,31 @@ export function Install() {
               Pintasan
             </p>
             <p className="mt-2 font-mono text-[13px] font-semibold">
-              Alt + Shift + I
+              Alt + Shift + I · mode salin
+            </p>
+            <p className="mt-1 font-mono text-[13px] font-semibold">
+              Alt + Shift + C · Detektor Warna
             </p>
             <p className="mt-1.5 text-[14px] leading-[1.6] text-ink-2">
-              Dideklarasikan pada blok commands di manifest.json. Untuk
-              mengubahnya buka chrome://extensions/shortcuts. Selama inspeksi
-              berjalan, tombol 1-5 berpindah mode dan Escape keluar.
+              Keduanya dideklarasikan pada blok commands di manifest.json dan
+              bisa diubah di chrome://extensions/shortcuts. Pada mode salin,
+              tombol 1-5 berpindah mode dan Escape keluar. Pada Detektor Warna,
+              Escape membatalkan pemilihan elemen / titik foto / pipet terlebih
+              dahulu.
             </p>
           </div>
 
           <div className="border-b border-ink/15 px-6 py-5 lg:px-8">
             <p className="font-mono text-[10px] uppercase tracking-[0.16em] text-muted">
-              Pemilih mode
+              Dua alat terpisah
             </p>
             <p className="mt-2 text-[14px] leading-[1.6] text-ink-2">
-              Panel mode dibuka dengan mengklik badge INSPECT: ON di dalam
-              halaman, sehingga mode tetap bisa diganti kapan saja tanpa
-              menutup popup. Klik ikon toolbar tetap berfungsi sebagai sakelar
-              on/off langsung.
+              Klik badge INSPECT: ON membuka lembar target + 5 format salinan;
+              klik ikon toolbar tetap sakelar on/off cepat. Detektor Warna
+              berjalan di Shadow DOM tersendiri (dok kiri/kanan, bisa dilipat)
+              sehingga CSS situs tidak merusaknya dan format salinan tidak
+              berubah. Nama warna memakai = bila kode persis ada di basis 745,
+              atau ≈ beserta HEX acuan dan selisih ΔRGB bila terdekat.
             </p>
           </div>
 
@@ -649,10 +659,12 @@ export function Install() {
               Izin
             </p>
             <ul className="mt-2 space-y-1.5 font-mono text-[12px] text-ink-2">
-              <li>activeTab - membaca tab yang sedang aktif</li>
-              <li>scripting - menyuntikkan ulang content script bila perlu</li>
+              <li>activeTab - akses tab aktif & tangkapan piksel PNG</li>
+              <li>scripting - injeksi ulang & muat modul warna on-demand</li>
+              <li>storage - riwayat 50 warna & posisi sidebar secara lokal</li>
               <li className="text-muted">
-                Menyalin lewat clipboard halaman; tanpa izin clipboardWrite
+                Menyalin lewat clipboard halaman; tanpa clipboardWrite,
+                tanpa host_permissions luas, tanpa unduhan basis warna saat runtime
               </li>
             </ul>
           </div>
@@ -665,6 +677,23 @@ export function Install() {
               <li>
                 Halaman bawaan browser (chrome://, Chrome Web Store) tidak bisa
                 diinspeksi; badge menampilkan N/A.
+              </li>
+              <li>
+                Pipet layar (EyeDropper) memerlukan konteks aman (HTTPS atau
+                localhost) dan gestur pengguna. Titik foto memakai kanvas lokal
+                untuk gambar same-origin, lalu captureVisibleTab PNG untuk foto
+                lintas asal; browser membatasi tangkapan sekitar 2 kali/detik
+                sehingga alat memberi jeda kuota otomatis.
+              </li>
+              <li>
+                Token :root dari stylesheet lintas asal tanpa CORS tidak dapat
+                dibaca cssRules-nya dan dilewati.
+              </li>
+              <li>
+                Kontras WCAG untuk teks di atas gradien atau background-image
+                dihitung terhadap latar solid sebagai perkiraan; gunakan Titik
+                foto untuk piksel nyatanya. Tombol Balik lawan membalik pasangan
+                kontras tanpa mengubah rasionya.
               </li>
               <li>
                 Setiap kali berkas diubah, tekan tombol reload di halaman
@@ -689,9 +718,9 @@ export function Install() {
 const BLOCK = [
   ["Proyek", "Inspect Copy"],
   ["Manifest", "Version 3"],
-  ["Versi", "2.0.0"],
-  ["Berkas", "4"],
-  ["Mode", "5"],
+  ["Versi", EXTENSION_VERSION],
+  ["Berkas", String(EXTENSION_FILES.length)],
+  ["Mode", "5 + Warna"],
   ["Lembar", "01 - 05"],
 ];
 

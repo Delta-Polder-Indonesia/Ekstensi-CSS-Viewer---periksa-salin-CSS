@@ -3,10 +3,12 @@ import { readExt } from "./helpers/extension";
 
 const manifest = JSON.parse(readExt("manifest.json")) as {
   manifest_version: number;
+  version: string;
   description: string;
   permissions: string[];
   minimum_chrome_version?: string;
-  content_scripts: { matches: string[] }[];
+  content_scripts: { matches: string[]; js: string[]; css: string[] }[];
+  commands: Record<string, { suggested_key?: { default?: string }; description: string }>;
 };
 
 describe("T2 — manifest.json valid untuk Chrome Web Store", () => {
@@ -27,14 +29,26 @@ describe("T2 — manifest.json valid untuk Chrome Web Store", () => {
 
   it("manifest tetap MV3 dengan izin minimal", () => {
     expect(manifest.manifest_version).toBe(3);
-    // clipboardWrite dihapus: penyalinan memakai navigator.clipboard /
-    // execCommand di konteks halaman (content.js), bukan API clipboard ekstensi.
-    expect(manifest.permissions).toEqual(["activeTab", "scripting"]);
+    // clipboardWrite tidak dipakai: penyalinan lewat navigator.clipboard /
+    // execCommand di konteks halaman. storage dipakai riwayat & posisi Detektor Warna.
+    expect(manifest.permissions).toEqual(["activeTab", "scripting", "storage"]);
     expect(manifest.permissions).not.toContain("clipboardWrite");
     expect(manifest.content_scripts[0].matches).toEqual(["<all_urls>"]);
+    // Modul warna mandiri dimuat on-demand oleh service worker, bukan di semua halaman.
+    expect(manifest.content_scripts[0].js).toEqual(["content.js"]);
+    expect(manifest.content_scripts[0].css).toEqual(["content.css"]);
+  });
+
+  it("pintasan salin dan Detektor Warna terpisah serta tidak bentrok", () => {
+    expect(manifest.commands["toggle-inspect"].suggested_key?.default).toBe("Alt+Shift+I");
+    expect(manifest.commands["toggle-color-panel"].suggested_key?.default).toBe("Alt+Shift+C");
+    expect(manifest.commands["toggle-inspect"].suggested_key?.default).not.toBe(
+      manifest.commands["toggle-color-panel"].suggested_key?.default
+    );
   });
 
   it("mendeklarasikan minimum_chrome_version 110 (setBadgeTextColor)", () => {
     expect(manifest.minimum_chrome_version).toBe("110");
+    expect(/^\d+\.\d+\.\d+$/.test(manifest.version)).toBe(true);
   });
 });

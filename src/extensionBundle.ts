@@ -1,4 +1,6 @@
 import backgroundSrc from "./extension/background.js?raw";
+import colorDataSrc from "./extension/color-data.js?raw";
+import colorPanelSrc from "./extension/color-panel.js?raw";
 import contentSrc from "./extension/content.js?raw";
 import cssSrc from "./extension/content.css?raw";
 import manifestSrc from "./extension/manifest.json?raw";
@@ -18,26 +20,38 @@ export const EXTENSION_FILES: readonly ExtensionFile[] = [
   {
     name: "manifest.json",
     lang: "json",
-    role: "Izin, pintasan, content script",
+    role: "Izin, Alt+Shift+I & Alt+Shift+C, content script",
     code: manifestSrc,
   },
   {
     name: "background.js",
     lang: "js",
-    role: "Service worker: toggle & badge",
+    role: "Service worker: toggle, injeksi on-demand, tangkap PNG, badge",
     code: backgroundSrc,
   },
   {
     name: "content.js",
     lang: "js",
-    role: "Panel mode, ekstraksi, konversi, salin",
+    role: "Lembar target, 5 mode salin, peluncur Detektor Warna",
     code: contentSrc,
   },
   {
     name: "content.css",
     lang: "css",
-    role: "Gaya overlay flat, z-index maks",
+    role: "Gaya lembar salin & overlay flat, z-index maks",
     code: cssSrc,
+  },
+  {
+    name: "color-data.js",
+    lang: "js",
+    role: "745 nama warna lokal (dibuat oleh scripts/sync-color-data.mjs)",
+    code: colorDataSrc,
+  },
+  {
+    name: "color-panel.js",
+    lang: "js",
+    role: "Detektor Warna mandiri: Shadow DOM, pipet, palet, riwayat, WCAG",
+    code: colorPanelSrc,
   },
 ];
 

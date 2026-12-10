@@ -97,7 +97,7 @@ export default function SourceBrowser() {
       <SectionHead
         index="04"
         title="Berkas sumber"
-        note="Empat berkas, tanpa dependensi eksternal"
+        note={`${EXTENSION_FILES.length} berkas, tanpa dependensi eksternal`}
       />
 
       <div className="border-t border-ink/15 px-6 pb-14 pt-8 lg:px-10">
@@ -203,9 +203,12 @@ export default function SourceBrowser() {
         </div>
 
         <p className="mt-4 max-w-[70ch] font-mono text-[11px] leading-relaxed text-muted">
-          Unduh semua (.zip) mengemas keempat berkas dalam satu arsip siap
+          Unduh semua (.zip) mengemas seluruh {EXTENSION_FILES.length} berkas
+          (mode salin + modul Detektor Warna on-demand) dalam satu arsip siap
           ekstrak untuk Load unpacked; berkas individual tetap bisa diunduh
-          lewat Unduh atau disalin lewat Salin.
+          lewat Unduh atau disalin lewat Salin. color-data.js dihasilkan dari
+          public/data/colors.json lewat npm run sync:colors (745 nama dari
+          Alat_Deteksi / Color Detector Pro — Bintang Toba Pro Team, MIT).
         </p>
       </div>
     </section>
