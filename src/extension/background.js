@@ -1,15 +1,15 @@
 /* Inspect Copy - service worker (Manifest V3)
- * Menangani pintasan keyboard Alt+Shift+I, klik ikon toolbar, dan
- * menyelaraskan badge aksi agar mencerminkan mode salinan yang aktif.
+ * Menangani pintasan Alt+Shift+I (mode salin), Alt+Shift+C (Detektor Warna
+ * mandiri), klik ikon toolbar, tangkapan piksel PNG, dan badge toolbar.
  *
- * Status inspeksi TIDAK disimpan di sini: content.js adalah sumber
- * kebenaran (ditanya lewat IC_QUERY setiap toggle), karena service worker
- * MV3 bisa dihentikan saat idle sehingga cache apa pun akan basi.
+ * Status TIDAK disimpan di Map: content.js dan color-panel.js adalah sumber
+ * kebenaran (ditanya ulang), karena service worker MV3 bisa berhenti saat idle.
  */
 
-// Tab yang sedang diproses toggle(). Mencegah dua klik beruntun memicu
-// dua IC_QUERY yang sama lalu saling menimpa (race condition).
+// Kunci konkurensi per tab untuk masing-masing alat agar klik/pintasan
+// beruntun tidak saling menimpa hasil query yang sama.
 const inFlight = new Set();
+const colorInFlight = new Set();
 
 // Teks badge toolbar per mode salinan.
 const MODE_BADGE = {
@@ -21,6 +21,7 @@ const MODE_BADGE = {
 };
 
 const BADGE_OFF = '';
+const COLOR_FILES = ['color-data.js', 'color-panel.js'];
 
 function isReadableUrl(url) {
   if (!url) return false;
@@ -29,15 +30,15 @@ function isReadableUrl(url) {
 
 async function setBadge(tabId, text, color) {
   try {
-    await chrome.action.setBadgeText({ tabId, text: text || BADGE_OFF });
-    await chrome.action.setBadgeBackgroundColor({ tabId, color: color || '#00000000' });
-    await chrome.action.setBadgeTextColor({ tabId, color: '#FFFDF7' });
+    await chrome.action.setBadgeText({ tabId: tabId, text: text || BADGE_OFF });
+    await chrome.action.setBadgeBackgroundColor({ tabId: tabId, color: color || '#00000000' });
+    await chrome.action.setBadgeTextColor({ tabId: tabId, color: '#FFFDF7' });
   } catch (err) {
     // Tab mungkin sudah tertutup; abaikan.
   }
 }
 
-// Mengembalikan balasan content script, atau null bila tab tidak menjawab.
+// Mengembalikan balasan content script, atau null bila tab/script tidak menjawab.
 async function ask(tabId, message) {
   try {
     const reply = await chrome.tabs.sendMessage(tabId, message);
@@ -47,22 +48,59 @@ async function ask(tabId, message) {
   }
 }
 
-// Cek status sebenarnya di halaman. content.js adalah sumber kebenaran:
-// state Map bisa kosong karena service worker MV3 dihentikan saat idle.
 async function queryState(tabId) {
   const reply = await ask(tabId, { type: 'IC_QUERY' });
   if (!reply) return null;
   return { active: !!reply.active, mode: reply.mode };
 }
 
-function badgeFor(current) {
-  if (!current || !current.active) return ['', '#00000000'];
-  return [MODE_BADGE[current.mode] || MODE_BADGE.lengkap, '#D8380F'];
+async function queryColorState(tabId) {
+  const reply = await ask(tabId, { type: 'IC_COLOR_QUERY' });
+  if (!reply) return null;
+  return { open: !!reply.open, busy: !!reply.busy };
 }
 
-async function paintBadge(tabId, current) {
-  const [text, color] = badgeFor(current);
-  await setBadge(tabId, text, color);
+// Prioritas badge: mode salin aktif > Detektor Warna (sedang memilih / terbuka) > kosong.
+async function paintBadge(tabId, current, colorCurrent) {
+  const inspect = current === undefined ? await queryState(tabId) : current;
+  if (inspect && inspect.active) {
+    await setBadge(tabId, MODE_BADGE[inspect.mode] || MODE_BADGE.lengkap, '#D8380F');
+    return;
+  }
+  const color = colorCurrent === undefined ? await queryColorState(tabId) : colorCurrent;
+  if (color && (color.open || color.busy)) {
+    await setBadge(tabId, color.busy ? 'PICK' : 'CLR', color.busy ? '#D8380F' : '#14130F');
+    return;
+  }
+  await setBadge(tabId, BADGE_OFF, '#00000000');
+}
+
+// Pastikan content.js terpasang pada tab lama yang dibuka sebelum ekstensi aktif.
+async function ensureContent(tabId) {
+  let current = await queryState(tabId);
+  if (current) return current;
+  try {
+    await chrome.scripting.executeScript({ target: { tabId: tabId }, files: ['content.js'] });
+    await chrome.scripting.insertCSS({ target: { tabId: tabId }, files: ['content.css'] });
+    current = await queryState(tabId);
+  } catch (err) {
+    current = null;
+  }
+  return current;
+}
+
+// Detektor Warna dimuat on-demand agar halaman biasa tidak menanggung
+// database 745 warna dan sidebar sebelum fitur ini benar-benar dipakai.
+async function ensureColorPanel(tabId) {
+  let current = await queryColorState(tabId);
+  if (current) return current;
+  try {
+    await chrome.scripting.executeScript({ target: { tabId: tabId }, files: COLOR_FILES });
+    current = await queryColorState(tabId);
+  } catch (err) {
+    current = null;
+  }
+  return current;
 }
 
 async function toggle(tabId, url) {
@@ -74,7 +112,6 @@ async function toggle(tabId, url) {
     return;
   }
 
-  // Klik lain untuk tab yang sama diabaikan selama proses ini berjalan.
   if (inFlight.has(tabId)) return;
   inFlight.add(tabId);
 
@@ -87,84 +124,156 @@ async function toggle(tabId, url) {
 
 async function runToggle(tabId) {
   // 1. Tanya status aktual lebih dulu (bukan menebak dari cache yang bisa basi).
-  let current = await queryState(tabId);
-
+  let current = await ensureContent(tabId);
   if (!current) {
-    // 2. Content script belum terpasang (mis. halaman dimuat sebelum ekstensi
-    //    aktif). Injeksi tidak mengubah status: content.js mulai non-aktif.
-    try {
-      await chrome.scripting.executeScript({ target: { tabId }, files: ['content.js'] });
-      await chrome.scripting.insertCSS({ target: { tabId }, files: ['content.css'] });
-      current = await queryState(tabId);
-    } catch (err) {
-      current = null;
-    }
-    if (!current) {
-      await setBadge(tabId, '', '#00000000');
-      return;
-    }
-  }
-
-  // 3. Kirim aksi yang berlawanan dengan status aktual.
-  const next = !current.active;
-  const reply = await ask(tabId, { type: 'IC_TOGGLE', active: next });
-
-  if (!reply) {
-    // Pengiriman gagal: badge dikosongkan, tidak ada status yang dikarang.
-    await setBadge(tabId, '', '#00000000');
+    await setBadge(tabId, BADGE_OFF, '#00000000');
     return;
   }
 
-  await paintBadge(tabId, { active: reply.active, mode: reply.mode });
+  // 2. Kirim aksi yang berlawanan dengan status aktual.
+  const next = !current.active;
+  const reply = await ask(tabId, { type: 'IC_TOGGLE', active: next });
+  if (!reply) {
+    await setBadge(tabId, BADGE_OFF, '#00000000');
+    return;
+  }
+
+  await paintBadge(tabId, { active: !!reply.active, mode: reply.mode });
+}
+
+/**
+ * Buka/tutup Detektor Warna mandiri.
+ * @param {number | undefined} tabId
+ * @param {string | undefined} url
+ * @param {boolean} [forceOpen] true bila dipanggil dari tombol panel salin.
+ */
+async function toggleColor(tabId, url, forceOpen) {
+  if (!tabId) return { ok: false, open: false };
+  if (!isReadableUrl(url)) {
+    await setBadge(tabId, 'N/A', '#8A8474');
+    return { ok: false, open: false };
+  }
+  if (colorInFlight.has(tabId)) return { ok: false, open: false, pending: true };
+
+  colorInFlight.add(tabId);
+  try {
+    return await runColorToggle(tabId, forceOpen);
+  } finally {
+    colorInFlight.delete(tabId);
+  }
+}
+
+async function runColorToggle(tabId, forceOpen) {
+  // Pastikan jembatan content.js ada agar badge & eksklusi mode salin tetap sinkron,
+  // lalu muat modul warna hanya bila belum terpasang di tab ini.
+  await ensureContent(tabId);
+  const current = await ensureColorPanel(tabId);
+  if (!current) {
+    await paintBadge(tabId, undefined, null);
+    return { ok: false, open: false };
+  }
+
+  const next = typeof forceOpen === 'boolean' ? forceOpen : !current.open;
+  const reply = await ask(tabId, { type: 'IC_COLOR_TOGGLE', open: next });
+  if (!reply) {
+    await paintBadge(tabId, undefined, null);
+    return { ok: false, open: false };
+  }
+
+  const state = { open: !!reply.open, busy: !!reply.busy };
+  await paintBadge(tabId, undefined, state);
+  return { ok: true, open: state.open, busy: state.busy };
+}
+
+// Tangkapan lossless PNG agar nilai piksel foto tidak bergeser oleh kompresi JPEG.
+async function captureColor(tab) {
+  if (!tab || !isReadableUrl(tab.url)) {
+    return { ok: false, error: 'Halaman ini tidak mendukung tangkapan piksel' };
+  }
+  try {
+    const dataUrl = await chrome.tabs.captureVisibleTab(tab.windowId, { format: 'png' });
+    if (typeof dataUrl !== 'string' || dataUrl.indexOf('data:image/png') !== 0) {
+      return { ok: false, error: 'Hasil tangkapan bukan PNG yang valid' };
+    }
+    return { ok: true, dataUrl: dataUrl };
+  } catch (err) {
+    const message = err && err.message ? err.message : String(err || 'Gagal menangkap piksel');
+    return { ok: false, error: message };
+  }
 }
 
 // Pintasan keyboard global (terdaftar di manifest -> commands).
 chrome.commands.onCommand.addListener((command, tab) => {
-  if (command !== 'toggle-inspect') return;
-  toggle(tab && tab.id, tab && tab.url);
+  if (command === 'toggle-inspect') {
+    toggle(tab && tab.id, tab && tab.url);
+  } else if (command === 'toggle-color-panel') {
+    toggleColor(tab && tab.id, tab && tab.url);
+  }
 });
 
-// Klik ikon toolbar.
+// Klik ikon toolbar tetap sakelar cepat mode salin.
 chrome.action.onClicked.addListener((tab) => {
   toggle(tab && tab.id, tab && tab.url);
 });
 
-// Content script melaporkan perubahan status maupun mode salinan.
-chrome.runtime.onMessage.addListener((msg, sender) => {
+// Laporan status dari content.js / color-panel.js serta permintaan antar-modul.
+chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
   if (!msg || !msg.type) return;
-  // Hanya terima laporan dari content script ekstensi ini sendiri.
+  // Hanya terima pesan dari content script ekstensi ini sendiri.
   if (sender.id && sender.id !== chrome.runtime.id) return;
   const tabId = sender.tab && sender.tab.id;
   if (!tabId) return;
+  const tabUrl = (sender.tab && sender.tab.url) || sender.url;
 
   if (msg.type === 'IC_STATE') {
-    setBadge(
-      tabId,
-      msg.active ? MODE_BADGE[msg.mode] || MODE_BADGE.lengkap : '',
-      msg.active ? '#D8380F' : '#00000000'
-    );
+    paintBadge(tabId, { active: !!msg.active, mode: msg.mode });
+    return;
   }
 
   if (msg.type === 'IC_MODE') {
-    setBadge(tabId, MODE_BADGE[msg.mode] || MODE_BADGE.lengkap, '#D8380F');
+    paintBadge(tabId, { active: true, mode: msg.mode });
+    return;
+  }
+
+  if (msg.type === 'IC_COLOR_STATE') {
+    paintBadge(tabId, undefined, { open: !!msg.open, busy: !!msg.busy });
+    return;
+  }
+
+  if (msg.type === 'IC_COLOR_OPEN') {
+    toggleColor(tabId, tabUrl, true).then(sendResponse);
+    return true; // kanal sendResponse dijaga tetap terbuka (asinkron).
+  }
+
+  if (msg.type === 'IC_COLOR_CAPTURE') {
+    captureColor(sender.tab).then(sendResponse);
+    return true;
   }
 });
 
-// Lepaskan kunci bila tab ditutup saat toggle masih berjalan.
+// Lepaskan kunci bila tab ditutup saat proses masih berjalan.
 chrome.tabs.onRemoved.addListener((tabId) => {
   inFlight.delete(tabId);
+  colorInFlight.delete(tabId);
 });
 
-// Reset badge ketika tab pindah halaman.
+// Reset badge & kunci ketika tab pindah halaman.
 chrome.tabs.onUpdated.addListener((tabId, changeInfo) => {
   if (changeInfo.status === 'loading') {
     inFlight.delete(tabId);
-    setBadge(tabId, '', '#00000000');
+    colorInFlight.delete(tabId);
+    setBadge(tabId, BADGE_OFF, '#00000000');
   }
 });
 
 /* Hook uji: hanya aktif bila harness memasang globalThis.__IC_TEST__
  * sebelum skrip ini dievaluasi. Tidak diekspos ke halaman web. */
 if (globalThis.__IC_TEST__) {
-  globalThis.__IC_TEST_HOOKS__ = { toggle: toggle, inFlight: inFlight };
+  globalThis.__IC_TEST_HOOKS__ = {
+    toggle: toggle,
+    inFlight: inFlight,
+    toggleColor: toggleColor,
+    colorInFlight: colorInFlight,
+    captureColor: captureColor
+  };
 }

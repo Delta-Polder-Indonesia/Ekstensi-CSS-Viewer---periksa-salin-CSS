@@ -34,6 +34,9 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
+      - name: Check generated color data
+        run: npm run check:colors
+
       - name: Typecheck
         run: npm run typecheck
 
@@ -45,6 +48,10 @@ jobs:
 
       - name: Build Vite application
         run: npm run build -- --base=/${{ github.event.repository.name }}/
+        env:
+          # Opsional: isi Settings -> Secrets and variables -> Actions -> Variables
+          # VITE_CHROME_WEB_STORE_URL agar CTA utama mengarah ke Chrome Web Store.
+          VITE_CHROME_WEB_STORE_URL: ${{ vars.VITE_CHROME_WEB_STORE_URL }}
 
       - name: Configure GitHub Pages
         uses: actions/configure-pages@v5

@@ -59,7 +59,12 @@ export default tseslint.config(
 
   /* --------------------------------------------------------- test & config */
   {
-    files: ["tests/**/*.{ts,tsx}", "*.config.{js,ts}", "vite.config.ts"],
+    files: [
+      "tests/**/*.{ts,tsx}",
+      "*.config.{js,ts}",
+      "vite.config.ts",
+      "scripts/**/*.mjs",
+    ],
     languageOptions: {
       globals: { ...globals.node, ...globals.browser },
     },

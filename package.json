@@ -7,6 +7,8 @@
     "dev": "vite",
     "build": "vite build",
     "preview": "vite preview",
+    "sync:colors": "node scripts/sync-color-data.mjs",
+    "check:colors": "node scripts/sync-color-data.mjs --check",
     "typecheck": "tsc --noEmit && tsc -p tsconfig.extension.json",
     "lint": "eslint .",
     "test": "vitest run"

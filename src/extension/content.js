@@ -20,7 +20,7 @@
   var MAX_HTML = 500;
   var MAX_SVG = 2000;
   var TOAST_MS = 1500;
-  var UI_SELECTOR = '[data-ic-ui],[data-ui]';
+  var UI_SELECTOR = '[data-ic-ui],[data-ui],[data-ic-color-host]';
 
   var MODES = [
     { id: 'lengkap', label: 'Lengkap', badge: 'FUL', desc: 'Identitas, CSS, Tailwind, aset, warna, HTML' },
@@ -63,14 +63,24 @@
   tipSep.textContent = '/';
   var tipSize = document.createElement('span');
   tipSize.className = 'ic-tip-size';
+  var tipSep2 = document.createElement('span');
+  tipSep2.className = 'ic-tip-sep';
+  tipSep2.textContent = '/';
+  var tipMode = document.createElement('span');
+  tipMode.className = 'ic-tip-mode';
   tip.appendChild(tipTag);
   tip.appendChild(tipSep);
   tip.appendChild(tipSize);
+  tip.appendChild(tipSep2);
+  tip.appendChild(tipMode);
 
   var badge = make('ic-badge');
   badge.setAttribute('role', 'button');
+  badge.setAttribute('tabindex', '0');
   badge.setAttribute('aria-expanded', 'false');
-  badge.setAttribute('title', 'Buka pemilih mode salinan');
+  badge.setAttribute('aria-controls', 'ic-copy-panel');
+  badge.setAttribute('aria-keyshortcuts', 'Alt+Shift+I');
+  badge.setAttribute('title', 'Buka lembar mode salinan (klik / Enter)');
   var dot = document.createElement('span');
   dot.className = 'ic-dot';
   var badgeState = document.createElement('span');
@@ -86,23 +96,49 @@
   badge.appendChild(badgeHint);
 
   var panel = make('ic-panel');
-  panel.setAttribute('role', 'group');
-  panel.setAttribute('aria-label', 'Mode salinan');
+  panel.id = 'ic-copy-panel';
+  panel.setAttribute('role', 'dialog');
+  panel.setAttribute('aria-label', 'Lembar mode salinan Inspect Copy');
   var panelHead = document.createElement('div');
   panelHead.className = 'ic-panel-head';
   var headTitle = document.createElement('span');
   headTitle.textContent = 'Mode salinan';
   var headHint = document.createElement('span');
-  headHint.textContent = '1 - 5';
+  headHint.className = 'ic-panel-count';
+  headHint.textContent = '01 / 05';
   panelHead.appendChild(headTitle);
   panelHead.appendChild(headHint);
   panel.appendChild(panelHead);
+
+  // Lembar target: menunjukkan elemen yang akan disalin sebelum klik.
+  var target = make('ic-target');
+  var targetTop = document.createElement('div');
+  targetTop.className = 'ic-target-top';
+  var targetLabel = document.createElement('span');
+  targetLabel.className = 'ic-target-label';
+  targetLabel.textContent = 'Target';
+  var targetSize = document.createElement('span');
+  targetSize.className = 'ic-target-size';
+  targetTop.appendChild(targetLabel);
+  targetTop.appendChild(targetSize);
+  var targetName = document.createElement('div');
+  targetName.className = 'ic-target-name';
+  target.appendChild(targetTop);
+  target.appendChild(targetName);
+  panel.appendChild(target);
+
+  var modeList = make('ic-mode-list');
+  modeList.setAttribute('role', 'radiogroup');
+  modeList.setAttribute('aria-label', 'Format hasil salinan');
+  panel.appendChild(modeList);
 
   var modeButtons = [];
   MODES.forEach(function (item, i) {
     var btn = document.createElement('button');
     btn.type = 'button';
     btn.className = 'ic-mode';
+    btn.setAttribute('role', 'radio');
+    btn.setAttribute('aria-checked', 'false');
     btn.setAttribute('data-mode', item.id);
 
     var key = document.createElement('span');
@@ -112,6 +148,7 @@
     var text = document.createElement('span');
     text.className = 'ic-mode-text';
     var name = document.createElement('span');
+    name.className = 'ic-mode-name';
     name.textContent = item.label;
     var desc = document.createElement('span');
     desc.className = 'ic-mode-desc';
@@ -119,30 +156,98 @@
     text.appendChild(name);
     text.appendChild(desc);
 
+    var code = document.createElement('span');
+    code.className = 'ic-mode-code';
+    code.textContent = item.badge;
+
     btn.appendChild(key);
     btn.appendChild(text);
+    btn.appendChild(code);
     btn.addEventListener('click', function (e) {
       e.preventDefault();
       e.stopPropagation();
       setMode(item.id);
-      closePanel();
+      if (hovered && active) paint(hovered);
     });
-    panel.appendChild(btn);
+    modeList.appendChild(btn);
     modeButtons.push(btn);
   });
 
   var panelFoot = document.createElement('div');
   panelFoot.className = 'ic-panel-foot';
+  var copyTargetBtn = document.createElement('button');
+  copyTargetBtn.type = 'button';
+  copyTargetBtn.className = 'ic-btn-primary';
+  copyTargetBtn.textContent = 'Salin target';
+  copyTargetBtn.disabled = true;
+  copyTargetBtn.addEventListener('click', function (e) {
+    e.preventDefault();
+    e.stopPropagation();
+    if (!hovered || isUiNode(hovered) || !hovered.isConnected) return;
+    var el = hovered;
+    paint(el);
+    copyText(buildPayload(el, mode));
+    box.classList.add('is-copied');
+    window.clearTimeout(copiedTimer);
+    copiedTimer = window.setTimeout(function () {
+      box.classList.remove('is-copied');
+    }, 420);
+  });
   var exitBtn = document.createElement('button');
   exitBtn.type = 'button';
-  exitBtn.textContent = 'Keluar (Esc)';
+  exitBtn.textContent = 'Selesai · Esc';
   exitBtn.addEventListener('click', function (e) {
     e.preventDefault();
     e.stopPropagation();
     deactivate();
   });
+  panelFoot.appendChild(copyTargetBtn);
   panelFoot.appendChild(exitBtn);
   panel.appendChild(panelFoot);
+
+  // Peluncur alat mandiri: tidak mengubah mode maupun format salinan.
+  var toolBlock = make('ic-tool');
+  var toolKicker = document.createElement('div');
+  toolKicker.className = 'ic-tool-kicker';
+  toolKicker.textContent = 'Alat mandiri';
+  var colorBtn = document.createElement('button');
+  colorBtn.type = 'button';
+  colorBtn.className = 'ic-tool-btn';
+  colorBtn.setAttribute('aria-keyshortcuts', 'Alt+Shift+C');
+  colorBtn.setAttribute('title', 'Buka Detektor Warna (Alt+Shift+C) — berjalan terpisah dari mode salin');
+
+  var swatches = document.createElement('span');
+  swatches.className = 'ic-tool-swatches';
+  swatches.setAttribute('aria-hidden', 'true');
+  ['#d8380f', '#f0c020', '#2f6f4e', '#2b4c7e'].forEach(function (hex) {
+    var sq = document.createElement('span');
+    sq.style.backgroundColor = hex;
+    swatches.appendChild(sq);
+  });
+  var toolText = document.createElement('span');
+  toolText.className = 'ic-tool-text';
+  var toolName = document.createElement('span');
+  toolName.className = 'ic-tool-name';
+  toolName.textContent = 'Detektor Warna';
+  var toolDesc = document.createElement('span');
+  toolDesc.className = 'ic-tool-desc';
+  toolDesc.textContent = 'Pipet, palet & WCAG';
+  toolText.appendChild(toolName);
+  toolText.appendChild(toolDesc);
+  var toolKey = document.createElement('kbd');
+  toolKey.className = 'ic-tool-key';
+  toolKey.textContent = 'Alt+Shift+C';
+  colorBtn.appendChild(swatches);
+  colorBtn.appendChild(toolText);
+  colorBtn.appendChild(toolKey);
+  colorBtn.addEventListener('click', function (e) {
+    e.preventDefault();
+    e.stopPropagation();
+    openColorDetector();
+  });
+  toolBlock.appendChild(toolKicker);
+  toolBlock.appendChild(colorBtn);
+  panel.appendChild(toolBlock);
 
   var toast = make('ic-toast');
   toast.setAttribute('aria-live', 'polite');
@@ -1179,10 +1284,32 @@
 
   /* ========================================================== highlighter */
 
+  // Saat Detektor Warna sedang memilih elemen/titik foto, mode salin menahan
+  // diri agar klik & gerakan kursor menjadi milik alat warna.
+  function colorPicking() {
+    var cp = window.__IC_COLOR_PANEL__;
+    return !!(cp && typeof cp.isPicking === 'function' && cp.isPicking());
+  }
+
+  function syncTargetUI(el, rect) {
+    var valid = !!(active && el && el.nodeType === 1 && el.isConnected && !isUiNode(el));
+    copyTargetBtn.disabled = !valid;
+    target.classList.toggle('has-target', valid);
+    if (!valid) {
+      targetName.textContent = 'Arahkan kursor ke elemen halaman';
+      targetSize.textContent = '—';
+      return;
+    }
+    var r = rect || el.getBoundingClientRect();
+    targetName.textContent = '<' + tagLabel(el) + '>';
+    targetSize.textContent = Math.round(r.width) + ' × ' + Math.round(r.height) + ' px';
+  }
+
   function hideOverlay() {
     hovered = null;
     box.classList.remove('is-visible', 'is-copied');
     tip.classList.remove('is-visible');
+    syncTargetUI(null);
   }
 
   function paint(el) {
@@ -1191,6 +1318,7 @@
       return;
     }
 
+    hovered = el;
     var rect = el.getBoundingClientRect();
     var vw = window.innerWidth;
 
@@ -1205,7 +1333,9 @@
 
     tipTag.textContent = '<' + tagLabel(el) + '>';
     tipSize.textContent = Math.round(rect.width) + ' x ' + Math.round(rect.height) + ' px';
+    tipMode.textContent = modeInfo(mode).badge;
     tip.classList.add('is-visible');
+    syncTargetUI(el, rect);
 
     var tw = tip.offsetWidth;
     var th = tip.offsetHeight;
@@ -1219,26 +1349,57 @@
 
   /* ============================================================= panel */
 
+  function twoDigit(n) {
+    return n < 10 ? '0' + n : String(n);
+  }
+
   function syncModeUI() {
     var info = modeInfo(mode);
-    badgeMode.textContent = info.label.toUpperCase();
+    badgeMode.textContent = info.badge;
+    badge.setAttribute('title', 'Mode ' + info.label + ' (' + info.badge + ') — klik untuk lembar salinan');
     for (var i = 0; i < modeButtons.length; i++) {
       var on = modeButtons[i].getAttribute('data-mode') === mode;
-      if (on) modeButtons[i].classList.add('is-active');
-      else modeButtons[i].classList.remove('is-active');
+      if (on) {
+        modeButtons[i].classList.add('is-active');
+        headHint.textContent = twoDigit(i + 1) + ' / ' + twoDigit(MODES.length);
+      } else {
+        modeButtons[i].classList.remove('is-active');
+      }
+      modeButtons[i].setAttribute('aria-checked', on ? 'true' : 'false');
+      modeButtons[i].tabIndex = on ? 0 : -1;
     }
+    tipMode.textContent = info.badge;
   }
 
   function openPanel() {
     panelOpen = true;
     panel.classList.add('is-visible');
     badge.setAttribute('aria-expanded', 'true');
+    syncTargetUI(hovered);
   }
 
   function closePanel() {
     panelOpen = false;
     panel.classList.remove('is-visible');
     badge.setAttribute('aria-expanded', 'false');
+  }
+
+  function openColorDetector() {
+    closePanel();
+    var cp = window.__IC_COLOR_PANEL__;
+    if (cp && typeof cp.open === 'function') {
+      cp.open();
+      return;
+    }
+    try {
+      chrome.runtime.sendMessage({ type: 'IC_COLOR_OPEN' }, function (reply) {
+        void chrome.runtime.lastError;
+        if (reply && reply.ok) return;
+        showToast('Detektor Warna belum siap — coba Alt+Shift+C atau muat ulang tab');
+      });
+    } catch (err) {
+      showToast('Detektor Warna memerlukan konteks ekstensi (Alt+Shift+C)');
+    }
   }
 
   function notify() {
@@ -1287,6 +1448,7 @@
     box.classList.remove('is-copied');
     badge.classList.add('is-visible');
     syncModeUI();
+    syncTargetUI(null);
     notifyState();
   }
 
@@ -1310,14 +1472,20 @@
   /* ============================================================== event */
 
   function onPointerMove(e) {
-    if (!active) return;
+    if (!active || colorPicking()) return;
     if (e.target === hovered) return;
+    if (isUiNode(e.target)) {
+      // Jangan hapus target terakhir hanya karena kursor masuk ke lembar panel.
+      box.classList.remove('is-visible');
+      tip.classList.remove('is-visible');
+      return;
+    }
     hovered = e.target;
     paint(e.target);
   }
 
   function onClick(e) {
-    if (!active) return;
+    if (!active || colorPicking()) return;
     if (isUiNode(e.target)) return; // badge dan panel menangani kliknya sendiri.
 
     e.preventDefault();
@@ -1328,6 +1496,7 @@
 
     var el = e.target;
     if (!el || el.nodeType !== 1) return;
+    hovered = el;
     paint(el);
     copyText(buildPayload(el, mode));
 
@@ -1339,7 +1508,7 @@
   }
 
   function onAuxClick(e) {
-    if (!active || isUiNode(e.target)) return;
+    if (!active || colorPicking() || isUiNode(e.target)) return;
     e.preventDefault();
     e.stopPropagation();
     if (e.stopImmediatePropagation) e.stopImmediatePropagation();
@@ -1354,9 +1523,15 @@
       return;
     }
 
+    // Alt+Shift+C dimiliki Detektor Warna / perintah ekstensi.
+    if (e.altKey && e.shiftKey && (e.code === 'KeyC' || e.key === 'C' || e.key === 'c')) return;
+
     if (!active) return;
 
     if (e.key === 'Escape') {
+      if (colorPicking()) return;
+      // Escape di dalam Detektor Warna hanya menutup/membatalkan alat warna.
+      if (e.target && e.target.hasAttribute && e.target.hasAttribute('data-ic-color-host')) return;
       e.preventDefault();
       e.stopPropagation();
       deactivate();
@@ -1364,15 +1539,31 @@
     }
 
     if (e.altKey || e.ctrlKey || e.metaKey) return;
+    if (colorPicking()) return;
+    if (isEditableTarget(e.target)) return;
     if (e.key >= '1' && e.key <= '5') {
       e.preventDefault();
       e.stopPropagation();
       setMode(MODES[Number(e.key) - 1].id);
+      if (hovered) paint(hovered);
     }
   }
 
+  function isEditableTarget(node) {
+    if (!node || node.nodeType !== 1) return false;
+    // Event dari dalam Shadow DOM Detektor Warna ter-retarget ke host-nya;
+    // angka yang diketik di kolom HEX/pencarian tidak boleh mengganti mode salin.
+    if (node.hasAttribute && node.hasAttribute('data-ic-color-host')) return true;
+    if (isUiNode(node)) return false;
+    var tag = node.tagName;
+    return tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || !!node.isContentEditable;
+  }
+
   function onReposition() {
-    if (active && hovered) paint(hovered);
+    if (active && hovered) {
+      if (!hovered.isConnected) hideOverlay();
+      else paint(hovered);
+    }
   }
 
   function onBadgeClick(e) {
@@ -1383,16 +1574,49 @@
     else openPanel();
   }
 
+  function onBadgeKeyDown(e) {
+    if (e.key === 'Enter' || e.key === ' ' || e.key === 'ArrowDown') {
+      onBadgeClick(e);
+      if (panelOpen) {
+        var current = panel.querySelector('.ic-mode.is-active');
+        if (current) current.focus();
+      }
+    }
+  }
+
+  // Navigasi panah di dalam radiogroup mode (roving tabindex).
+  function onModeListKeyDown(e) {
+    var idx = -1;
+    for (var i = 0; i < modeButtons.length; i++) {
+      if (modeButtons[i] === e.target || modeButtons[i] === document.activeElement) idx = i;
+    }
+    if (idx < 0) return;
+    var next;
+    if (e.key === 'ArrowDown' || e.key === 'ArrowRight') next = (idx + 1) % modeButtons.length;
+    else if (e.key === 'ArrowUp' || e.key === 'ArrowLeft') next = (idx - 1 + modeButtons.length) % modeButtons.length;
+    else if (e.key === 'Home') next = 0;
+    else if (e.key === 'End') next = modeButtons.length - 1;
+    else return;
+    e.preventDefault();
+    e.stopPropagation();
+    var id = modeButtons[next].getAttribute('data-mode');
+    setMode(id);
+    modeButtons[next].focus();
+    if (hovered) paint(hovered);
+  }
+
   document.addEventListener('pointermove', onPointerMove, true);
   document.addEventListener('click', onClick, true);
   document.addEventListener('auxclick', onAuxClick, true);
   document.addEventListener('mousedown', function (e) {
-    if (active && !isUiNode(e.target)) e.preventDefault();
+    if (active && !colorPicking() && !isUiNode(e.target)) e.preventDefault();
   }, true);
   document.addEventListener('keydown', onKeyDown, true);
   window.addEventListener('scroll', onReposition, true);
   window.addEventListener('resize', onReposition, true);
   badge.addEventListener('click', onBadgeClick);
+  badge.addEventListener('keydown', onBadgeKeyDown);
+  modeList.addEventListener('keydown', onModeListKeyDown);
 
   // Pesan dari service worker (klik ikon toolbar / pintasan keyboard).
   try {
@@ -1429,7 +1653,12 @@
       identityBlock: identityBlock,
       tailwindClasses: tailwindClasses,
       paint: paint,
-      fallbackCopy: fallbackCopy
+      fallbackCopy: fallbackCopy,
+      openPanel: openPanel,
+      closePanel: closePanel,
+      openColorDetector: openColorDetector,
+      isPanelOpen: function () { return panelOpen; },
+      colorPicking: colorPicking
     };
   }
 
@@ -1444,6 +1673,7 @@
     activate: activate,
     deactivate: deactivate,
     buildPayload: buildPayload,
+    openColorDetector: openColorDetector,
     subscribe: function (fn) {
       if (typeof fn !== 'function') return function () {};
       listeners.push(fn);
